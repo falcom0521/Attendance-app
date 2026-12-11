@@ -2,6 +2,8 @@
 
 Version 1.0 · For the backend developer · Source of truth for BRD v1.0 (Qlink Accounts Package)
 
+Sign-in, companies, users, company modules and Time Management are specified in [PLATFORM_TIME_API.md](PLATFORM_TIME_API.md), which shares the conventions in section 2.
+
 The frontend is already built against an in-memory mock of this API (`src/services/mock/accounts/`). Every endpoint below maps to one mock function, and the mock contains the exact business rules the backend must enforce. When a rule here and the mock disagree, raise it; do not silently pick one.
 
 ---

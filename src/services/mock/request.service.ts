@@ -199,7 +199,7 @@ function validate(payload: CreateRequestPayload, employee: Employee): { leaveDay
   if (payload.type === 'MISSING_PUNCH') {
     const record = getAllAttendanceRecords().find((r) => r.employeeId === employee.id && r.date === payload.date);
     if (!record || record.status !== 'INCOMPLETE') {
-      throw new Error('This day has no missing punch — use a regularization request instead');
+      throw new Error('This day has no missing punch. Use a regularization request instead.');
     }
   }
   return {};
