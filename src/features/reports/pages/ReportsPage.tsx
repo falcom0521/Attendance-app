@@ -371,7 +371,7 @@ export function ReportsPage() {
     try {
       await reportService.exportDailyReport(data.date, {}, data.format as ExportFormat);
       toast.success('Daily report exported', `${data.format} file ready`);
-    } catch { toast.error('Export failed'); }
+    } catch (err) { toast.error('Export failed', err instanceof Error ? err.message : ''); }
     finally { setGenerating(''); }
   }
 
@@ -380,7 +380,7 @@ export function ReportsPage() {
     try {
       await reportService.exportMonthlyReport(Number(data.month), Number(data.year), {}, data.format as ExportFormat);
       toast.success('Monthly report exported');
-    } catch { toast.error('Export failed'); }
+    } catch (err) { toast.error('Export failed', err instanceof Error ? err.message : ''); }
     finally { setGenerating(''); }
   }
 
@@ -395,7 +395,7 @@ export function ReportsPage() {
         format: data.format as ExportFormat,
       });
       toast.success('Employee report generated');
-    } catch { toast.error('Export failed'); }
+    } catch (err) { toast.error('Export failed', err instanceof Error ? err.message : ''); }
     finally { setGenerating(''); }
   }
 
@@ -413,7 +413,7 @@ export function ReportsPage() {
         format: multiFormat,
       });
       toast.success(`Report generated for ${selectedEmployees.length} employee${selectedEmployees.length > 1 ? 's' : ''}`);
-    } catch { toast.error('Export failed'); }
+    } catch (err) { toast.error('Export failed', err instanceof Error ? err.message : ''); }
     finally { setGenerating(''); }
   }
 

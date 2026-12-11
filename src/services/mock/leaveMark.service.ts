@@ -6,7 +6,8 @@ import { attendanceStore } from './attendanceStore';
 import { getAllAttendanceRecords } from './attendance.service';
 import { getEmployeesSnapshot } from './employee.service';
 import { logActivity, getActivityActorName } from './activityLog.service';
-import { assertWritable } from './writeGuard';
+import { assertInScope, assertWritable } from './writeGuard';
+import { assertFeatureEnabled } from './module.service';
 
 /**
  * A lightweight, direct alternative to the (currently disabled) Requests & Leaves approval workflow:
@@ -36,10 +37,12 @@ function findRecord(employeeId: string, date: string): AttendanceRecord | undefi
 export const leaveMarkService = {
   async markPreApprovedLeave(payload: MarkLeavePayload): Promise<AttendanceRecord> {
     assertWritable();
+    assertFeatureEnabled('time.leaves');
     await sleep(500);
 
     const employee = getEmployeesSnapshot().find((e) => e.id === payload.employeeId);
     if (!employee) throw new Error('Employee not found');
+    assertInScope(employee, 'Employee');
 
     const today = todayISO();
     if (payload.date > today) throw new Error('Cannot mark a future date as leave');
@@ -79,8 +82,11 @@ export const leaveMarkService = {
   /** Undoes a direct leave mark; the day reverts to Absent. Leave that came from an approved request is untouched. */
   async removeLeaveMark(employeeId: string, date: string): Promise<AttendanceRecord> {
     assertWritable();
+    assertFeatureEnabled('time.leaves');
     await sleep(400);
 
+    const scoped = getEmployeesSnapshot().find((e) => e.id === employeeId);
+    if (scoped) assertInScope(scoped, 'Employee');
     const entry = attendanceStore.getLeave(employeeId, date);
     if (!entry) throw new Error('No leave mark exists for this day');
     if (entry.source !== 'DIRECT') throw new Error('This leave came from an approved request and cannot be undone here');

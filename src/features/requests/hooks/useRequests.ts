@@ -9,15 +9,17 @@ export const requestKeys = {
   balances: (params?: unknown) => [...requestKeys.all, 'balances', params] as const,
 };
 
-export function useRequests(filters?: RequestFilters) {
+export function useRequests(filters?: RequestFilters, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: requestKeys.list(filters),
     queryFn: () => requestService.getRequests(filters),
   });
 }
 
-export function useLeaveBalances(params: { companyId?: string; subCompanyId?: string; year?: number; search?: string }) {
+export function useLeaveBalances(params: { companyId?: string; subCompanyId?: string; year?: number; search?: string }, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: requestKeys.balances(params),
     queryFn: () => requestService.getLeaveBalances(params),
   });

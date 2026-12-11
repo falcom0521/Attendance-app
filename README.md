@@ -17,9 +17,9 @@ AttendanceIQ manages employee attendance from physical biometric punch devices. 
 | Tool | Purpose |
 |------|---------|
 | React 18 | UI framework |
-| Vite 5 | Build tool |
+| Vite 8 | Build tool |
 | TypeScript 5 (strict) | Type safety |
-| React Router 6 | Client-side routing |
+| React Router 7 | Client-side routing (pages lazy-loaded per route) |
 | TanStack Query 5 | Server-state management |
 | Axios | HTTP client (prepared for Phase 2) |
 | React Hook Form | Form state |
@@ -224,6 +224,16 @@ Permissions are centralized in `src/config/permissions.ts`. Route guards use `Ro
 
 ---
 
+## Modules and Features
+
+The platform is sold as modules: **Time Management** (this app) and **Accounts** (planned). A Super Admin chooses, per company, which modules and which features inside them the company can use: **Companies > a company > Modules**.
+
+- Time Management features: Attendance, Requests, Leaves, Reports, Devices. Dashboard, shifts, holidays and attendance settings follow the module switch itself.
+- A feature works only when its module and the feature are both on.
+- When something is off, it disappears from the sidebar and in-page buttons, and opening an old link shows "not enabled for your organisation, contact your administrator". The services reject the call too (`assertFeatureEnabled` / `assertModuleEnabled` in `services/mock/module.service.ts`), as the real API must.
+- Super Admin roles are never restricted. Changes are recorded in the activity log.
+- The catalogue lives in `src/config/modules.ts`. To ship Accounts: add its features there, remove `comingSoon`, wrap its routes with `gated(...)` in the router, and tag its nav items with `features` / `module`.
+
 ## Attendance Engine (mock layer)
 
 Attendance is derived, not stored: `services/mock/attendanceEngine.ts` computes status, late, early-out and **overtime** from raw punches using the company's attendance settings (Configuration → Attendance Settings) and the shift.
@@ -243,9 +253,9 @@ Realistic data is seeded in `src/mocks/data/`:
 - 25+ employees across Kochi, Bangalore, Chennai branches
 - 7 shifts including overnight shifts
 - 20+ public holidays
-- 7 users (1 Super Admin, 2 Admins, 4 HR users)
+- Users for every role (see Demo Credentials)
 - Today's attendance covering all statuses: PRESENT, ABSENT, LATE, EARLY_OUT, INCOMPLETE
-- 30 days of historical attendance for emp-001
+- 60 days of generated device history for every active employee, rebuilt from live data, so employees, shifts and holidays added in the app show up
 
 All mock data is relational — employees reference their company, attendance references employees and shifts.
 
@@ -279,5 +289,8 @@ npm run format     # Run Prettier
 
 - Authentication is mock-only. JWTs are stored in localStorage with a fake token format.
 - All CRUD operations mutate the in-memory mock store. Data resets on page refresh.
-- Export buttons simulate file generation with a 1.2s delay and toast notification.
-- The chunk size warning in the build output is expected — lucide-react and recharts are large. Add dynamic imports in Phase 2.
+- **Exports are simulated**: the buttons wait briefly and show a toast, but no file is produced yet.
+- Each page is its own lazy-loaded chunk, so the login screen only downloads the shell.
+- Tenancy and write rules are enforced in the mock services (`services/mock/writeGuard.ts`: `assertWritable`, `assertInScope`), not only in the UI. Admin is limited to their company and HR to their sub company; an out-of-scope id reads as "not found". The Phase 2 backend must enforce the same rules.
+- Any successful mutation marks all queries stale (`lib/queryClient.ts`), because records carry derived data (counts, names, computed attendance).
+- Logging out clears the query cache and the Admin's sub-company selection.

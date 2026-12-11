@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Clock, Users, XCircle, AlertTriangle, LogOut, Eye, CalendarDays, Plus, Timer, CalendarCheck } from 'lucide-react';
-// ClipboardCheck  — used by the disabled Requests button below
+import { Clock, Users, XCircle, AlertTriangle, LogOut, Eye, CalendarDays, Plus, Timer, CalendarCheck, ClipboardCheck } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/components/common/PageHeader';
 import { StatCard } from '@/components/ui/StatCard';
@@ -19,14 +18,14 @@ import { useDepartments } from '@/features/configuration/hooks/useDepartments';
 import { useAuthStore } from '@/store/authStore';
 import { useSubCompanyScope } from '@/hooks/useSubCompanyScope';
 import { hasPermission } from '@/utils/permissions';
-// DISABLED (Requests & Leaves): commented out for now, re-enable later.
-// import { useRequests } from '@/features/requests/hooks/useRequests';
+import { useRequests } from '@/features/requests/hooks/useRequests';
 import { formatDate, formatTime, minutesToDisplay, todayISO } from '@/utils/date';
 import { ManualAttendanceDialog } from '../components/ManualAttendanceDialog';
 import { MarkLeaveDialog } from '../components/MarkLeaveDialog';
 import type { AttendanceRecord, AttendanceStatus } from '@/types/attendance';
 import { useSort } from '@/hooks/useSort';
 import { SortableTh } from '@/components/ui/SortableTh';
+import { useFeatureAccess } from '@/features/modules/hooks/useModules';
 
 const STATUS_OPTIONS = [
   { label: 'All Status', value: '' },
@@ -81,16 +80,18 @@ export function AttendancePage() {
     subCompanyId: scope.subCompanyId,
   });
 
-  // DISABLED (Requests & Leaves): commented out for now, re-enable later.
-  // const { data: pendingRequests = [] } = useRequests({
-  //   companyId: scope.companyId,
-  //   subCompanyId: scope.subCompanyId,
-  //   status: 'PENDING',
-  // });
+  const access = useFeatureAccess();
+  const requestsOn = access.isFeatureEnabled('time.requests') || access.isFeatureEnabled('time.leaves');
+  const leavesOn = access.isFeatureEnabled('time.leaves');
+  const { data: pendingRequests = [] } = useRequests({
+    companyId: scope.companyId,
+    subCompanyId: scope.subCompanyId,
+    status: 'PENDING',
+  }, requestsOn);
 
   const basePath = scope.basePath;
   const canManage = !!user && hasPermission(user.role, 'attendance:manage');
-  // const canViewRequests = !!user && hasPermission(user.role, 'requests:view');
+  const canViewRequests = !!user && hasPermission(user.role, 'requests:view') && requestsOn;
   const records = data?.records ?? [];
   const { sortKey, sortDir, onSort, sortedData: sortedRecords } = useSort<AttendanceRecord>(
     records,
@@ -108,7 +109,6 @@ export function AttendancePage() {
         breadcrumbs={[{ label: user?.role === 'ADMIN' ? 'Admin' : 'HR' }, { label: 'Attendance' }]}
         action={
           <div className="flex items-center gap-2">
-            {/* DISABLED (Requests & Leaves): re-enable later.
             {canViewRequests && (
               <Button
                 variant="outline"
@@ -119,7 +119,6 @@ export function AttendancePage() {
                 Requests{pendingRequests.length > 0 && ` (${pendingRequests.length})`}
               </Button>
             )}
-            */}
             {canManage && (
               <Button
                 size="sm"
@@ -163,7 +162,7 @@ export function AttendancePage() {
         {isLoading ? Array.from({ length: 6 }).map((_, i) => <CardSkeleton key={i} />) : (
           <>
             <StatCard title="Total" value={stats?.total ?? 0} icon={<Users className="h-4 w-4" />} color="blue" subtitle="Employees" />
-            <StatCard title="Present" value={stats?.present ?? 0} icon={<Clock className="h-4 w-4" />} color="green" subtitle="On time + late" />
+            <StatCard title="Present" value={stats?.present ?? 0} icon={<Clock className="h-4 w-4" />} color="green" subtitle="Incl. late & early out" />
             <StatCard title="Absent" value={stats?.absent ?? 0} icon={<XCircle className="h-4 w-4" />} color="red" subtitle="No punch" />
             <StatCard title="Late" value={stats?.late ?? 0} icon={<AlertTriangle className="h-4 w-4" />} color="yellow" subtitle="Past grace period" />
             <StatCard title="Early Out" value={stats?.earlyOut ?? 0} icon={<LogOut className="h-4 w-4" />} color="orange" subtitle="Left early" />
@@ -237,7 +236,7 @@ export function AttendancePage() {
                             >
                               <Eye className="h-4 w-4" />
                             </button>
-                            {canManage && r.status === 'ABSENT' && date <= todayISO() && (
+                            {canManage && leavesOn && r.status === 'ABSENT' && date <= todayISO() && (
                               <button
                                 onClick={() => setLeaveTarget(r)}
                                 className="p-1.5 rounded-lg text-surface-400 hover:text-brand-600 hover:bg-brand-50 transition-colors"

@@ -55,7 +55,7 @@ export function HolidayFormDialog({ open, onClose, holiday }: { open: boolean; o
         toast.success('Holiday added', data.name);
       }
       onClose();
-    } catch { toast.error('Failed'); }
+    } catch (err) { toast.error('Failed', err instanceof Error ? err.message : ''); }
   }
 
   return (

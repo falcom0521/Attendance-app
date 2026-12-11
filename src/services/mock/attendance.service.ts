@@ -1,7 +1,7 @@
 import type { AttendanceRecord, AttendanceFilters, DailyAttendanceStats } from '@/types/attendance';
 import { sleep } from '@/lib/utils';
 import { format, parseISO, eachDayOfInterval, startOfMonth, endOfMonth } from 'date-fns';
-import { buildBaseRecords } from './attendanceHistory';
+import { buildBaseRecords, historyStartDate } from './attendanceHistory';
 import { attendanceStore, recordKey } from './attendanceStore';
 import {
   buildAttendanceRecord,
@@ -13,6 +13,8 @@ import { getEmployeesSnapshot } from './employee.service';
 import { getShiftsSnapshot } from './shift.service';
 import { getHolidaysSnapshot } from './holiday.service';
 import { getAttendanceSettingsSync } from './settings.service';
+import { assertInScope } from './writeGuard';
+import { assertFeatureEnabled } from './module.service';
 
 const DAY_NAMES = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 
@@ -26,7 +28,13 @@ function shiftFor(employeeId: string) {
   return shift ? { employee, shift } : undefined;
 }
 
-let resolved: { signature: string; records: AttendanceRecord[] } | null = null;
+function assertEmployeeInScope(employeeId: string): void {
+  const employee = getEmployeesSnapshot().find((e) => e.id === employeeId);
+  if (!employee) throw new Error('Employee not found');
+  assertInScope(employee, 'Employee');
+}
+
+let resolved: { base: AttendanceRecord[]; signature: string; records: AttendanceRecord[] } | null = null;
 
 /**
  * Device records with late / early-out / overtime recomputed from the raw punches, so changes to
@@ -36,10 +44,10 @@ function resolvedBaseRecords(): AttendanceRecord[] {
   const base = buildBaseRecords();
   const signature = JSON.stringify([
     [...new Set(base.map((r) => r.companyId))].map((c) => getAttendanceSettingsSync(c)),
-    getShiftsSnapshot().map((s) => [s.id, s.startTime, s.endTime, s.gracePeriodMinutes]),
+    getShiftsSnapshot().map((s) => [s.id, s.startTime, s.endTime, s.gracePeriodMinutes, s.minimumWorkingHours]),
     getEmployeesSnapshot().map((e) => [e.id, e.shiftId]),
   ]);
-  if (resolved?.signature === signature) return resolved.records;
+  if (resolved?.base === base && resolved.signature === signature) return resolved.records;
 
   const records = base.map((r) => {
     if (r.punchRecords.length === 0) return r;
@@ -53,7 +61,7 @@ function resolvedBaseRecords(): AttendanceRecord[] {
       meta: { id: r.id },
     });
   });
-  resolved = { signature, records };
+  resolved = { base, signature, records };
   return records;
 }
 
@@ -118,7 +126,10 @@ export function getRecordsForDate(date: string): AttendanceRecord[] {
   return getAllAttendanceRecords().filter((r) => r.date === date);
 }
 
-function scopeFilter(r: AttendanceRecord, f?: AttendanceFilters): boolean {
+function scopeFilter(
+  r: { companyId?: string; subCompanyId?: string; department?: string; employeeId?: string },
+  f?: AttendanceFilters
+): boolean {
   if (f?.companyId && r.companyId !== f.companyId) return false;
   if (f?.subCompanyId && r.subCompanyId !== f.subCompanyId) return false;
   if (f?.departmentId && r.department !== f.departmentId) return false;
@@ -130,6 +141,7 @@ export const attendanceService = {
   async getDailyAttendance(
     filters?: AttendanceFilters
   ): Promise<{ records: AttendanceRecord[]; stats: DailyAttendanceStats }> {
+    assertFeatureEnabled('time.attendance');
     await sleep(400);
 
     const filtered = getAllAttendanceRecords()
@@ -150,7 +162,8 @@ export const attendanceService = {
     const count = (s: AttendanceRecord['status']) => filtered.filter((r) => r.status === s).length;
     const stats: DailyAttendanceStats = {
       total: filtered.length,
-      present: count('PRESENT'),
+      // Attended at all: matches the dashboards and the monthly summary.
+      present: count('PRESENT') + count('LATE') + count('EARLY_OUT'),
       absent: count('ABSENT'),
       late: count('LATE'),
       earlyOut: count('EARLY_OUT'),
@@ -169,7 +182,9 @@ export const attendanceService = {
     month: number,
     year: number
   ): Promise<AttendanceRecord[]> {
+    assertFeatureEnabled('time.attendance');
     await sleep(300);
+    assertEmployeeInScope(employeeId);
     return getAllAttendanceRecords()
       .filter((r) => {
         if (r.employeeId !== employeeId) return false;
@@ -180,11 +195,14 @@ export const attendanceService = {
   },
 
   async getAttendanceRecord(employeeId: string, date: string): Promise<AttendanceRecord | undefined> {
+    assertFeatureEnabled('time.attendance');
     await sleep(150);
+    assertEmployeeInScope(employeeId);
     return getAllAttendanceRecords().find((r) => r.employeeId === employeeId && r.date === date);
   },
 
   async getMonthlyAttendance(filters: AttendanceFilters): Promise<AttendanceRecord[]> {
+    assertFeatureEnabled('time.attendance');
     await sleep(400);
 
     let base = getAllAttendanceRecords().filter((r) => {
@@ -195,9 +213,11 @@ export const attendanceService = {
     });
 
     // Single-employee view: fill days the device history doesn't cover so the month is complete.
+    // Only inside the scope asked for, and only for days the devices could have recorded.
     if (filters.employeeId && filters.month && filters.year) {
       const ctx = shiftFor(filters.employeeId);
-      if (ctx) {
+      if (ctx && scopeFilter({ ...ctx.employee, employeeId: ctx.employee.id }, filters)) {
+        const firstDay = [ctx.employee.joiningDate, ctx.employee.createdAt.slice(0, 10), historyStartDate()].sort()[2];
         const have = new Set(base.map((r) => r.date));
         const days = eachDayOfInterval({
           start: startOfMonth(new Date(filters.year, filters.month - 1)),
@@ -211,7 +231,7 @@ export const attendanceService = {
         );
         for (const day of days) {
           const date = format(day, 'yyyy-MM-dd');
-          if (date > today || date < ctx.employee.joiningDate || have.has(date)) continue;
+          if (date > today || date < firstDay || have.has(date)) continue;
           const weeklyOff = ctx.employee.weeklyOff.includes(DAY_NAMES[day.getDay()] ?? '');
           const status = weeklyOff ? 'WEEKLY_OFF' : holidays.has(date) ? 'HOLIDAY' : 'ABSENT';
           base.push(buildNonWorkingRecord(ctx.employee, ctx.shift, date, status));

@@ -18,15 +18,18 @@ import { cn } from '@/lib/utils';
 import { pastOrTodayDate, reasonField } from '@/lib/validation';
 
 // ── Validation schema ────────────────────────────────────────────────────────
+// A pair may be one-sided (e.g. only the missing punch-out). A punch-out earlier than its punch-in
+// means the next morning (night shift); the engine stores it on the following day.
 const punchPairSchema = z.object({
-  punchIn:  z.string().min(1, 'Punch-in time required'),
+  punchIn:  z.string().optional().or(z.literal('')),
   punchOut: z.string().optional().or(z.literal('')),
-}).refine((p) => {
-  if (p.punchIn && p.punchOut) {
-    return p.punchOut > p.punchIn;
-  }
-  return true;
-}, { message: 'Punch-out must be after punch-in', path: ['punchOut'] });
+})
+  .refine((p) => !!p.punchIn || !!p.punchOut, { message: 'Enter a punch-in or punch-out time', path: ['punchIn'] })
+  .refine((p) => !p.punchIn || !p.punchOut || p.punchOut !== p.punchIn, { message: 'Punch-out cannot equal punch-in', path: ['punchOut'] });
+
+const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+/** True when the pair runs past midnight. */
+const crossesMidnight = (p: { punchIn?: string; punchOut?: string }) => !!p.punchIn && !!p.punchOut && p.punchOut < p.punchIn;
 
 const schema = z.object({
   employeeId: z.string().min(1, 'Select an employee'),
@@ -35,16 +38,22 @@ const schema = z.object({
   reason: reasonField(5, 300),
 }).superRefine((v, ctx) => {
   // Pairs must not overlap: sort by punch-in and check each against the previous pair.
+  // Only the last pair of the day may run past midnight.
   const rows = v.punches
-    .map((p, index) => ({ ...p, index }))
+    .map((p, index) => ({ ...p, index, start: p.punchIn ? toMin(p.punchIn) : -1 }))
     .filter((p) => p.punchIn)
-    .sort((a, b) => a.punchIn.localeCompare(b.punchIn));
-  for (let i = 1; i < rows.length; i++) {
-    const prev = rows[i - 1]!;
+    .sort((a, b) => a.start - b.start);
+  for (let i = 0; i < rows.length; i++) {
     const cur = rows[i]!;
+    const isLast = i === rows.length - 1;
+    if (!isLast && crossesMidnight(cur)) {
+      ctx.addIssue({ code: 'custom', path: ['punches', cur.index, 'punchOut'], message: 'Only the last pair can end the next day' });
+    }
+    if (i === 0) continue;
+    const prev = rows[i - 1]!;
     if (!prev.punchOut) {
       ctx.addIssue({ code: 'custom', path: ['punches', prev.index, 'punchOut'], message: 'Add a punch-out before starting another pair' });
-    } else if (cur.punchIn < prev.punchOut) {
+    } else if (cur.start < toMin(prev.punchOut)) {
       ctx.addIssue({ code: 'custom', path: ['punches', cur.index, 'punchIn'], message: 'Overlaps another punch pair' });
     }
   }
@@ -132,7 +141,7 @@ export function ManualAttendanceDialog({ open, onClose, initial, editing = false
         payload: {
           employeeId: data.employeeId,
           date: data.date,
-          punches: data.punches.map((p) => ({ punchIn: p.punchIn, punchOut: p.punchOut ?? '' })),
+          punches: data.punches.map((p) => ({ punchIn: p.punchIn ?? '', punchOut: p.punchOut ?? '' })),
           reason: data.reason,
           by: actor?.name,
         },
@@ -260,7 +269,7 @@ export function ManualAttendanceDialog({ open, onClose, initial, editing = false
                 <div>
                   <label className="flex items-center gap-1 text-xs font-medium text-success-700 mb-1.5">
                     <LogIn className="h-3 w-3" />
-                    Punch In {idx === 0 && <span className="text-danger-500">*</span>}
+                    Punch In
                   </label>
                   <input
                     type="time"
@@ -290,8 +299,10 @@ export function ManualAttendanceDialog({ open, onClose, initial, editing = false
                     )}
                     {...register(`punches.${idx}.punchOut`)}
                   />
-                  {errors.punches?.[idx]?.punchOut && (
+                  {errors.punches?.[idx]?.punchOut ? (
                     <p className="form-error">{errors.punches[idx].punchOut?.message}</p>
+                  ) : crossesMidnight(watch(`punches.${idx}`) ?? {}) && (
+                    <p className="mt-1 text-xs text-info-600">Next day (night shift)</p>
                   )}
                 </div>
 

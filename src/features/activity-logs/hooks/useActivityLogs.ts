@@ -7,8 +7,9 @@ export const activityKeys = {
   list: (filters?: ActivityLogFilters) => [...activityKeys.all, 'list', filters] as const,
 };
 
-export function useActivityLogs(filters?: ActivityLogFilters) {
+export function useActivityLogs(filters?: ActivityLogFilters, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: activityKeys.list(filters),
     queryFn: () => activityLogService.getLogs(filters),
     // Logs are written by every mutation, so always refetch when the page is opened.

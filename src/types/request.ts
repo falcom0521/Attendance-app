@@ -35,6 +35,8 @@ export interface AttendanceRequest {
   leaveDays?: number;
   reason: string;
   requestedBy: string;
+  /** User id of the requester; lets HR withdraw only their own requests. */
+  requestedById?: string;
   requestedByRole: UserRole;
   requestedAt: string;
   reviewedBy?: string;

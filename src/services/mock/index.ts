@@ -15,3 +15,4 @@ export { settingsService } from './settings.service';
 export { leaveMarkService } from './leaveMark.service';
 export type { ManualAttendancePayload, ManualPunchEntry } from './manualAttendance.service';
 export type { MarkLeavePayload } from './leaveMark.service';
+export { moduleService } from './module.service';

@@ -1,8 +1,11 @@
 import type { Shift, CreateShiftPayload } from '@/types/shift';
 import { mockShifts } from '@/mocks/data/shifts';
-import { mockSubCompanies } from '@/mocks/data/subCompanies';
-import { sleep } from '@/lib/utils';
+import { nextId, sleep } from '@/lib/utils';
 import { logActivity } from './activityLog.service';
+import { getSubCompaniesSnapshot } from './company.service';
+import { getEmployeesSnapshot } from './employee.service';
+import { assertInScope, assertWritable } from './writeGuard';
+import { assertModuleEnabled } from './module.service';
 
 let shifts = [...mockShifts];
 
@@ -21,6 +24,14 @@ function shiftMinutes(start: string, end: string, breakStart?: string, breakEnd?
     total -= brk;
   }
   return total;
+}
+
+/** A shift that employees are on cannot be removed or switched off; move them to another shift first. */
+function assertUnused(shift: Shift, action: string): void {
+  const count = getEmployeesSnapshot().filter((e) => e.shiftId === shift.id && e.status === 'ACTIVE').length;
+  if (count > 0) {
+    throw new Error(`Cannot ${action} "${shift.name}": ${count} active employee${count === 1 ? ' is' : 's are'} on it. Move them to another shift first.`);
+  }
 }
 
 export function getShiftsSnapshot(): Shift[] {
@@ -45,15 +56,16 @@ export const shiftService = {
   },
 
   async createShift(payload: CreateShiftPayload): Promise<Shift> {
+    assertWritable();
+    assertModuleEnabled('time');
     await sleep(500);
-    const start = parseInt(payload.startTime.replace(':', ''));
-    const end = parseInt(payload.endTime.replace(':', ''));
+    assertInScope({ companyId: getSubCompaniesSnapshot().find((sc) => sc.id === payload.subCompanyId)?.companyId, subCompanyId: payload.subCompanyId }, 'Sub company');
     const newShift: Shift = {
       ...payload,
-      id: `shift-${String(shifts.length + 1).padStart(3, '0')}`,
-      isOvernight: end < start,
+      id: nextId('shift', shifts),
+      isOvernight: toMinutes(payload.endTime) < toMinutes(payload.startTime),
       totalWorkMinutes: shiftMinutes(payload.startTime, payload.endTime, payload.breakStartTime, payload.breakEndTime),
-      companyId: mockSubCompanies.find((sc) => sc.id === payload.subCompanyId)?.companyId ?? '',
+      companyId: getSubCompaniesSnapshot().find((sc) => sc.id === payload.subCompanyId)?.companyId ?? '',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -63,25 +75,45 @@ export const shiftService = {
   },
 
   async updateShift(id: string, payload: Partial<CreateShiftPayload>): Promise<Shift> {
+    assertWritable();
+    assertModuleEnabled('time');
     await sleep(400);
     const idx = shifts.findIndex((s) => s.id === id);
     if (idx === -1) throw new Error('Shift not found');
-    shifts[idx] = { ...shifts[idx], ...payload, updatedAt: new Date().toISOString() };
+    assertInScope(shifts[idx], 'Shift');
+    const next = { ...shifts[idx], ...payload };
+    shifts[idx] = {
+      ...next,
+      isOvernight: toMinutes(next.endTime) < toMinutes(next.startTime),
+      totalWorkMinutes: shiftMinutes(next.startTime, next.endTime, next.breakStartTime, next.breakEndTime),
+      updatedAt: new Date().toISOString(),
+    };
+    for (const e of getEmployeesSnapshot()) if (e.shiftId === id) e.shiftName = shifts[idx].name;
     logActivity({ action: 'UPDATED', module: 'Shifts', target: shifts[idx].name, targetId: id, companyId: shifts[idx].companyId });
     return shifts[idx];
   },
 
   async deleteShift(id: string): Promise<void> {
+    assertWritable();
+    assertModuleEnabled('time');
     await sleep(300);
     const removed = shifts.find((s) => s.id === id);
+    if (removed) {
+      assertInScope(removed, 'Shift');
+      assertUnused(removed, 'delete');
+    }
     shifts = shifts.filter((s) => s.id !== id);
     if (removed) logActivity({ action: 'DELETED', module: 'Shifts', target: removed.name, targetId: id, companyId: removed.companyId });
   },
 
   async toggleShiftStatus(id: string): Promise<Shift> {
+    assertWritable();
+    assertModuleEnabled('time');
     await sleep(300);
     const idx = shifts.findIndex((s) => s.id === id);
     if (idx === -1) throw new Error('Shift not found');
+    assertInScope(shifts[idx], 'Shift');
+    if (shifts[idx].status === 'ACTIVE') assertUnused(shifts[idx], 'deactivate');
     shifts[idx].status = shifts[idx].status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
     shifts[idx].updatedAt = new Date().toISOString();
     logActivity({ action: shifts[idx].status === 'ACTIVE' ? 'ACTIVATED' : 'DEACTIVATED', module: 'Shifts', target: shifts[idx].name, targetId: id, companyId: shifts[idx].companyId });

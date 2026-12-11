@@ -1,8 +1,10 @@
 import type { Holiday, CreateHolidayPayload } from '@/types/holiday';
 import { mockHolidays } from '@/mocks/data/holidays';
-import { mockSubCompanies } from '@/mocks/data/subCompanies';
-import { sleep } from '@/lib/utils';
+import { nextId, sleep } from '@/lib/utils';
 import { logActivity } from './activityLog.service';
+import { getSubCompaniesSnapshot } from './company.service';
+import { assertInScope, assertWritable } from './writeGuard';
+import { assertModuleEnabled } from './module.service';
 
 let holidays = [...mockHolidays];
 
@@ -21,12 +23,15 @@ export const holidayService = {
   },
 
   async createHoliday(payload: CreateHolidayPayload): Promise<Holiday> {
+    assertWritable();
+    assertModuleEnabled('time');
     await sleep(500);
     const year = parseInt(payload.date.split('-')[0] ?? '2026');
+    assertInScope({ companyId: getSubCompaniesSnapshot().find((sc) => sc.id === payload.subCompanyId)?.companyId, subCompanyId: payload.subCompanyId }, 'Sub company');
     const newHoliday: Holiday = {
       ...payload,
-      id: `hol-${String(holidays.length + 1).padStart(3, '0')}`,
-      companyId: mockSubCompanies.find((sc) => sc.id === payload.subCompanyId)?.companyId ?? '',
+      id: nextId('hol', holidays),
+      companyId: getSubCompaniesSnapshot().find((sc) => sc.id === payload.subCompanyId)?.companyId ?? '',
       year,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -37,17 +42,24 @@ export const holidayService = {
   },
 
   async updateHoliday(id: string, payload: Partial<CreateHolidayPayload>): Promise<Holiday> {
+    assertWritable();
+    assertModuleEnabled('time');
     await sleep(400);
     const idx = holidays.findIndex((h) => h.id === id);
     if (idx === -1) throw new Error('Holiday not found');
-    holidays[idx] = { ...holidays[idx], ...payload, updatedAt: new Date().toISOString() };
+    assertInScope(holidays[idx], 'Holiday');
+    const year = payload.date ? parseInt(payload.date.slice(0, 4)) : holidays[idx].year;
+    holidays[idx] = { ...holidays[idx], ...payload, year, updatedAt: new Date().toISOString() };
     logActivity({ action: 'UPDATED', module: 'Holidays', target: holidays[idx].name, targetId: id, companyId: holidays[idx].companyId });
     return holidays[idx];
   },
 
   async deleteHoliday(id: string): Promise<void> {
+    assertWritable();
+    assertModuleEnabled('time');
     await sleep(300);
     const removed = holidays.find((h) => h.id === id);
+    if (removed) assertInScope(removed, 'Holiday');
     holidays = holidays.filter((h) => h.id !== id);
     if (removed) logActivity({ action: 'DELETED', module: 'Holidays', target: removed.name, targetId: id, companyId: removed.companyId });
   },

@@ -37,8 +37,8 @@ export function AllocateDeviceDialog({ open, device, onClose, mode = 'allocate' 
   const { data: companiesData } = useCompanies({ page: 1, pageSize: 100 });
   const { data: subCompanies } = useSubCompaniesByCompany(selectedCompany);
 
-  const companyOptions = [{ label: 'Select Company', value: '' }, ...(companiesData?.data ?? []).map((c) => ({ label: c.name, value: c.id }))];
-  const subOptions = [{ label: 'Select Sub Company', value: '' }, ...(subCompanies ?? []).map((sc) => ({ label: sc.name, value: sc.id }))];
+  const companyOptions = [{ label: 'Select Company', value: '' }, ...(companiesData?.data ?? []).filter((c) => c.status === 'ACTIVE').map((c) => ({ label: c.name, value: c.id }))];
+  const subOptions = [{ label: 'Select Sub Company', value: '' }, ...(subCompanies ?? []).filter((sc) => sc.status === 'ACTIVE').map((sc) => ({ label: sc.name, value: sc.id }))];
 
   const { register, handleSubmit, setValue, formState: { errors, isSubmitting } } = useForm<FormData>({ resolver: zodResolver(schema), mode: 'onTouched' });
 

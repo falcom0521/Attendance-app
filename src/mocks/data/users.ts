@@ -137,4 +137,21 @@ export const mockUsers: AppUser[] = [
     createdAt: '2022-08-10T09:00:00Z',
     updatedAt: '2026-08-01T09:00:00Z',
   },
+  // Qlink admin (Accounts only)
+  {
+    id: 'user-008',
+    firstName: 'Sara',
+    lastName: 'Al Mutairi',
+    fullName: 'Sara Al Mutairi',
+    email: 'admin@qlink.com',
+    phone: '+965 9988 7766',
+    username: 'admin_qlink',
+    role: 'ADMIN',
+    companyId: 'company-006',
+    companyName: 'Qlink Security Devices & Systems Co',
+    status: 'ACTIVE',
+    lastLogin: '2026-12-10T08:00:00Z',
+    createdAt: '2026-12-01T09:00:00Z',
+    updatedAt: '2026-12-10T08:00:00Z',
+  },
 ];

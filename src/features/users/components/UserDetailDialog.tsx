@@ -19,7 +19,7 @@ interface Props {
 }
 
 export function UserDetailDialog({ user, onClose, onEdit }: Props) {
-  const { data: activity } = useActivityLogs(user ? { userId: user.id, pageSize: 5 } : undefined);
+  const { data: activity } = useActivityLogs(user ? { userId: user.id, pageSize: 5 } : undefined, !!user);
   if (!user) return null;
 
   return (

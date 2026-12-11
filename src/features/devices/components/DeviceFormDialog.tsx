@@ -56,7 +56,7 @@ export function DeviceFormDialog({ open, onClose, device }: { open: boolean; onC
         toast.success('Device added', data.deviceId);
       }
       onClose();
-    } catch { toast.error(isEdit ? 'Failed to update device' : 'Failed to add device'); }
+    } catch (err) { toast.error(isEdit ? 'Failed to update device' : 'Failed to add device', err instanceof Error ? err.message : ''); }
   }
 
   return (

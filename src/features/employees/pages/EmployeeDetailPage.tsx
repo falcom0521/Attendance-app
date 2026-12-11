@@ -19,6 +19,7 @@ import { EmployeeFormDialog } from '../components/EmployeeFormDialog';
 import type { AttendanceRecord } from '@/types/attendance';
 import { useSort } from '@/hooks/useSort';
 import { SortableTh } from '@/components/ui/SortableTh';
+import { useFeatureAccess } from '@/features/modules/hooks/useModules';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -37,7 +38,11 @@ export function EmployeeDetailPage() {
 
   const { data: employee, isLoading, error, refetch } = useEmployee(employeeId ?? '');
   const { month, year } = currentMonthYear();
-  const { data: monthlyRecords, isLoading: loadingAtt } = useEmployeeMonthlyAttendance(employeeId ?? '', month, year);
+  const access = useFeatureAccess();
+  const attendanceOn = access.isFeatureEnabled('time.attendance');
+  const reportsOn = access.isFeatureEnabled('time.reports');
+  const tabs = TABS.filter((t) => (t.id !== 'attendance' || attendanceOn) && (t.id !== 'reports' || reportsOn));
+  const { data: monthlyRecords, isLoading: loadingAtt } = useEmployeeMonthlyAttendance(employeeId ?? '', month, year, attendanceOn);
   const { sortKey: attSortKey, sortDir: attSortDir, onSort: onAttSort, sortedData: sortedMonthlyRecords } = useSort<AttendanceRecord>(
     monthlyRecords ?? [],
     (r, key) => r[key as keyof AttendanceRecord]
@@ -50,7 +55,7 @@ export function EmployeeDetailPage() {
     try {
       await reportService.exportMonthlyReport(month, year, { employeeIds: employeeId ? [employeeId] : [] }, format as 'EXCEL' | 'PDF' | 'CSV');
       toast.success(`${format} report generated`, `${employee?.fullName} — ${format}`);
-    } catch { toast.error('Export failed'); }
+    } catch (err) { toast.error('Export failed', err instanceof Error ? err.message : ''); }
     finally { setGenerating(''); }
   }
 
@@ -107,7 +112,7 @@ export function EmployeeDetailPage() {
         </CardBody>
       </Card>
 
-      <Tabs tabs={TABS} activeTab={activeTab} onChange={setActiveTab} className="mb-4" />
+      <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} className="mb-4" />
 
       {activeTab === 'overview' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -133,7 +138,7 @@ export function EmployeeDetailPage() {
         </div>
       )}
 
-      {activeTab === 'attendance' && (
+      {activeTab === 'attendance' && attendanceOn && (
         <Card>
           <CardHeader title={`Attendance — ${new Date(year, month - 1).toLocaleDateString('en', { month: 'long', year: 'numeric' })}`} />
           <CardBody className="p-0">
@@ -173,7 +178,7 @@ export function EmployeeDetailPage() {
         </Card>
       )}
 
-      {activeTab === 'reports' && (
+      {activeTab === 'reports' && reportsOn && (
         <Card>
           <CardHeader title="Generate Reports" subtitle="Export attendance reports for this employee" />
           <CardBody>

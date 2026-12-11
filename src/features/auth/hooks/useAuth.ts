@@ -8,6 +8,7 @@ export function useAuth() {
   async function login(credentials: LoginCredentials) {
     const { user: authUser, token: authToken } = await authService.login(credentials);
     setAuth(authUser, authToken);
+    return authUser;
   }
 
   async function logout() {

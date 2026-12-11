@@ -16,7 +16,10 @@ import { applyManualEntry } from './manualAttendance.service';
 import { getAllAttendanceRecords } from './attendance.service';
 import { getEmployeesSnapshot } from './employee.service';
 import { getHolidaysSnapshot } from './holiday.service';
-import { logActivity } from './activityLog.service';
+import { getActivityActor, logActivity } from './activityLog.service';
+import { assertInScope, assertWritable } from './writeGuard';
+import { assertFeatureEnabled, isFeatureEnabledForActor } from './module.service';
+import type { FeatureKey } from '@/config/modules';
 
 export const LEAVE_QUOTA: Record<Exclude<LeaveType, 'UNPAID'>, number> = {
   CASUAL: 12,
@@ -56,7 +59,19 @@ export function workingDaysBetween(employee: Employee, start: string, end: strin
     .map(({ date }) => date);
 }
 
+/** Leave days charged to each calendar year, so a leave over New Year counts against both years. */
+function leaveDaysByYear(employee: Employee, start: string, end: string): Map<number, number> {
+  const byYear = new Map<number, number>();
+  for (const date of workingDaysBetween(employee, start, end)) {
+    const y = Number(date.slice(0, 4));
+    byYear.set(y, (byYear.get(y) ?? 0) + 1);
+  }
+  return byYear;
+}
+
 function leaveDaysUsed(employeeId: string, year: number, type: LeaveType, status: 'APPROVED' | 'PENDING'): number {
+  const employee = getEmployeesSnapshot().find((e) => e.id === employeeId);
+  if (!employee) return 0;
   return requests
     .filter(
       (r) =>
@@ -64,9 +79,29 @@ function leaveDaysUsed(employeeId: string, year: number, type: LeaveType, status
         r.employeeId === employeeId &&
         r.leaveType === type &&
         r.status === status &&
-        parseISO(r.date).getFullYear() === year
+        Number(r.date.slice(0, 4)) <= year &&
+        Number((r.endDate ?? r.date).slice(0, 4)) >= year
     )
-    .reduce((sum, r) => sum + (r.leaveDays ?? 0), 0);
+    .reduce((sum, r) => sum + (leaveDaysByYear(employee, r.date, r.endDate ?? r.date).get(year) ?? 0), 0);
+}
+
+/** Days the employee punched in on: real attendance always wins over a leave request. */
+function workedDays(employeeId: string, dates: string[]): string[] {
+  const wanted = new Set(dates);
+  return getAllAttendanceRecords()
+    .filter((r) => r.employeeId === employeeId && wanted.has(r.date) && r.punchRecords.length > 0)
+    .map((r) => r.date)
+    .sort();
+}
+
+/** Corrections belong to the Requests feature; leave requests to the Leaves feature. */
+export function featureForRequestType(type: RequestType): FeatureKey {
+  return type === 'LEAVE' ? 'time.leaves' : 'time.requests';
+}
+
+/** Admin reviews requests of their own company; HR only of their own sub company. */
+function assertRequestInScope(request: AttendanceRequest): void {
+  assertInScope(request, 'Request');
 }
 
 function newId(): string {
@@ -74,10 +109,14 @@ function newId(): string {
   return `req-${String(counter).padStart(4, '0')}`;
 }
 
-function apply(request: AttendanceRequest, reviewerName: string): void {
+/** `seeded`: demo leaves override the generated punch history so they show up as leave. */
+function apply(request: AttendanceRequest, reviewerName: string, seeded = false): void {
   if (request.type === 'LEAVE') {
     const employee = findEmployee(request.employeeId);
-    for (const date of workingDaysBetween(employee, request.date, request.endDate ?? request.date)) {
+    const days = workingDaysBetween(employee, request.date, request.endDate ?? request.date);
+    const worked = new Set(seeded ? [] : workedDays(employee.id, days));
+    for (const date of days) {
+      if (worked.has(date)) continue;
       attendanceStore.setLeave({
         employeeId: request.employeeId,
         date,
@@ -125,14 +164,20 @@ function validate(payload: CreateRequestPayload, employee: Employee): { leaveDay
     );
     if (overlapping) throw new Error('This overlaps an existing leave request for the employee');
 
+    const worked = workedDays(employee.id, days);
+    if (worked.length > 0) {
+      throw new Error(`The employee has attendance on ${worked.join(', ')}. Leave cannot cover days they worked.`);
+    }
+
     if (payload.leaveType !== 'UNPAID') {
-      const year = parseISO(payload.date).getFullYear();
-      const remaining =
-        LEAVE_QUOTA[payload.leaveType] -
-        leaveDaysUsed(employee.id, year, payload.leaveType, 'APPROVED') -
-        leaveDaysUsed(employee.id, year, payload.leaveType, 'PENDING');
-      if (days.length > remaining) {
-        throw new Error(`Only ${Math.max(remaining, 0)} day(s) of ${payload.leaveType.toLowerCase()} leave remaining`);
+      for (const [year, count] of leaveDaysByYear(employee, payload.date, end)) {
+        const remaining =
+          LEAVE_QUOTA[payload.leaveType] -
+          leaveDaysUsed(employee.id, year, payload.leaveType, 'APPROVED') -
+          leaveDaysUsed(employee.id, year, payload.leaveType, 'PENDING');
+        if (count > remaining) {
+          throw new Error(`Only ${Math.max(remaining, 0)} day(s) of ${payload.leaveType.toLowerCase()} leave remaining for ${year}`);
+        }
       }
     }
     return { leaveDays: days.length };
@@ -197,7 +242,7 @@ function ensureSeeded(): void {
       request.leaveDays = workingDaysBetween(employee, request.date, request.endDate ?? request.date).length;
     }
     requests.push(request);
-    if (request.status === 'APPROVED') apply(request, request.reviewedBy ?? admin);
+    if (request.status === 'APPROVED') apply(request, request.reviewedBy ?? admin, true);
   };
 
   seed('emp-006', { type: 'MISSING_PUNCH', status: 'PENDING', date: today, punches: [{ punchIn: '', punchOut: '18:05' }], reason: 'Forgot to punch out; left at 6:05 PM after the release call' }, hr1, 2);
@@ -211,14 +256,26 @@ function ensureSeeded(): void {
   seed('emp-013', { type: 'REGULARIZATION', status: 'REJECTED', date: ago(5), punches: [{ punchIn: '09:00', punchOut: '18:00' }], reason: 'Was working from client site', reviewedBy: admin, reviewComment: 'No approval from the reporting manager on record', reviewedAt: new Date(Date.now() - 4 * 86400_000).toISOString() }, hr1, 24 * 5);
 }
 
+/** Seeded requests predate requester ids, so fall back to the name for those. */
+export function isOwnRequest(request: AttendanceRequest, actor: RequestActor): boolean {
+  return request.requestedById ? request.requestedById === actor.id : request.requestedBy === actor.name;
+}
+
 // ── Service ──────────────────────────────────────────────────────────────────
 export const requestService = {
   async getRequests(filters?: RequestFilters): Promise<AttendanceRequest[]> {
     await sleep(350);
     ensureSeeded();
     const q = filters?.search?.toLowerCase();
+    const actor = getActivityActor();
+    const canSeeCorrections = isFeatureEnabledForActor('time.requests');
+    const canSeeLeave = isFeatureEnabledForActor('time.leaves');
+    if (!canSeeCorrections && !canSeeLeave) assertFeatureEnabled('time.requests');
     return requests
       .filter((r) => {
+        if (!(r.type === 'LEAVE' ? canSeeLeave : canSeeCorrections)) return false;
+        if (actor?.role === 'ADMIN' && r.companyId !== actor.companyId) return false;
+        if (actor?.role === 'HR' && r.subCompanyId !== actor.subCompanyId) return false;
         if (filters?.companyId && r.companyId !== filters.companyId) return false;
         if (filters?.subCompanyId && r.subCompanyId !== filters.subCompanyId) return false;
         if (filters?.status && r.status !== filters.status) return false;
@@ -232,9 +289,12 @@ export const requestService = {
   },
 
   async createRequest(payload: CreateRequestPayload, actor: RequestActor): Promise<AttendanceRequest> {
+    assertWritable();
+    assertFeatureEnabled(featureForRequestType(payload.type));
     await sleep(600);
     ensureSeeded();
     const employee = findEmployee(payload.employeeId);
+    assertInScope(employee, 'Employee');
     const { leaveDays } = validate(payload, employee);
 
     const request: AttendanceRequest = {
@@ -255,6 +315,7 @@ export const requestService = {
       leaveDays,
       reason: payload.reason.trim(),
       requestedBy: actor.name,
+      requestedById: actor.id,
       requestedByRole: actor.role,
       requestedAt: new Date().toISOString(),
     };
@@ -278,11 +339,14 @@ export const requestService = {
     comment: string,
     reviewer: RequestActor
   ): Promise<AttendanceRequest> {
+    assertWritable();
     await sleep(500);
     ensureSeeded();
     if (reviewer.role !== 'ADMIN') throw new Error('Only an Admin can approve or reject requests');
     const request = requests.find((r) => r.id === id);
     if (!request) throw new Error('Request not found');
+    assertRequestInScope(request);
+    assertFeatureEnabled(featureForRequestType(request.type));
     if (request.status !== 'PENDING') throw new Error(`Request is already ${request.status.toLowerCase()}`);
     if (decision === 'REJECTED' && comment.trim().length < 3) throw new Error('A comment is required to reject');
 
@@ -297,10 +361,16 @@ export const requestService = {
 
   /** Withdraws a pending request. Admins can also revoke an already-approved leave. */
   async cancelRequest(id: string, actor: RequestActor): Promise<AttendanceRequest> {
+    assertWritable();
     await sleep(400);
     ensureSeeded();
     const request = requests.find((r) => r.id === id);
     if (!request) throw new Error('Request not found');
+    assertRequestInScope(request);
+    assertFeatureEnabled(featureForRequestType(request.type));
+    if (actor.role === 'HR' && !isOwnRequest(request, actor)) {
+      throw new Error('You can only withdraw requests you raised');
+    }
     const revokingLeave = request.status === 'APPROVED' && request.type === 'LEAVE' && actor.role === 'ADMIN';
     if (request.status !== 'PENDING' && !revokingLeave) throw new Error('Only pending requests can be cancelled');
     if (revokingLeave) attendanceStore.removeLeaveByRequest(request.id);
@@ -318,13 +388,17 @@ export const requestService = {
     year?: number;
     search?: string;
   }): Promise<LeaveBalance[]> {
+    assertFeatureEnabled('time.leaves');
     await sleep(350);
     ensureSeeded();
     const year = params.year ?? new Date().getFullYear();
     const q = params.search?.toLowerCase();
+    const actor = getActivityActor();
     return getEmployeesSnapshot()
       .filter((e) => {
         if (e.status !== 'ACTIVE') return false;
+        if (actor?.role === 'ADMIN' && e.companyId !== actor.companyId) return false;
+        if (actor?.role === 'HR' && e.subCompanyId !== actor.subCompanyId) return false;
         if (params.companyId && e.companyId !== params.companyId) return false;
         if (params.subCompanyId && e.subCompanyId !== params.subCompanyId) return false;
         if (q && !e.fullName.toLowerCase().includes(q) && !e.employeeCode.toLowerCase().includes(q)) return false;

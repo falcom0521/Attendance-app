@@ -79,7 +79,8 @@ export function SubCompanyFormDialog({ open, onClose, subCompany, defaultCompany
     >
       <form noValidate id="sub-form" onSubmit={handleSubmit(onSubmit)} className="space-y-5">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Select label="Parent Company" required options={companyOptions} error={errors.companyId?.message} {...register('companyId')} className="sm:col-span-2" />
+          <Select label="Parent Company" required options={companyOptions} error={errors.companyId?.message} {...register('companyId')} disabled={isEdit}
+            hint={isEdit ? 'A sub company cannot be moved to another company.' : undefined} className="sm:col-span-2" />
           <Input label="Sub Company Name" required error={errors.name?.message} {...register('name')} />
           <Input label="Code" required error={errors.code?.message} {...register('code')} />
           <Input label="Email" type="email" required error={errors.email?.message} {...register('email')} />

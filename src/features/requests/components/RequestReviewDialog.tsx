@@ -11,6 +11,7 @@ import { formatDateTime } from '@/utils/date';
 import type { AttendanceRequest } from '@/types/request';
 import { useReviewRequest, useCancelRequest } from '../hooks/useRequests';
 import { REQUEST_TYPE_LABEL, REQUEST_TYPE_VARIANT, requestDateLabel, requestSummary } from '../utils';
+import { isOwnRequest } from '@/services/mock/request.service';
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -40,8 +41,10 @@ export function RequestReviewDialog({ request, onClose }: { request: AttendanceR
 
   const pending = request.status === 'PENDING';
   const canApprove = pending && hasPermission(user.role, 'requests:approve');
+  // HR may withdraw only what they raised; Admin may also revoke an approved leave.
   const canCancel =
     hasPermission(user.role, 'requests:create') &&
+    (user.role !== 'HR' || isOwnRequest(request, actor)) &&
     (pending || (user.role === 'ADMIN' && request.status === 'APPROVED' && request.type === 'LEAVE'));
 
   async function decide(decision: 'APPROVED' | 'REJECTED') {

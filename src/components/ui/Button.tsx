@@ -14,12 +14,12 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variantClasses: Record<ButtonVariant, string> = {
-  primary: 'bg-brand-600 hover:bg-brand-700 text-white border-transparent shadow-sm',
+  primary: 'bg-brand-600 hover:bg-brand-700 text-white border-transparent shadow-sm shadow-brand-600/25 hover:shadow-md hover:shadow-brand-600/30',
   secondary: 'bg-surface-100 hover:bg-surface-200 text-surface-700 border-transparent',
-  outline: 'bg-card hover:bg-surface-50 text-surface-700 border-surface-300',
+  outline: 'bg-card hover:bg-surface-100 text-surface-700 border-surface-300 hover:border-surface-400',
   ghost: 'bg-transparent hover:bg-surface-100 text-surface-600 border-transparent',
-  danger: 'bg-danger-600 hover:bg-danger-700 text-white border-transparent shadow-sm',
-  success: 'bg-success-600 hover:bg-success-700 text-white border-transparent shadow-sm',
+  danger: 'bg-danger-600 hover:bg-danger-700 text-white border-transparent shadow-sm shadow-danger-600/25',
+  success: 'bg-success-600 hover:bg-success-700 text-white border-transparent shadow-sm shadow-success-600/25',
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
@@ -49,8 +49,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         disabled={disabled || loading}
         className={cn(
-          'inline-flex items-center justify-center font-medium border transition-all duration-150',
-          'focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2',
+          'inline-flex items-center justify-center font-medium whitespace-nowrap border transition-all duration-200 ease-out',
+          'focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/25',
           'disabled:opacity-50 disabled:cursor-not-allowed',
           variantClasses[variant],
           sizeClasses[size],

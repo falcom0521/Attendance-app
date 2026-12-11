@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, GitBranch } from 'lucide-react';
 import { useSubCompaniesByCompany } from '@/features/companies/hooks/useCompanies';
 import { useUIStore } from '@/store/uiStore';
@@ -11,19 +12,45 @@ interface SubCompanySelectorProps {
 export function SubCompanySelector({ companyId, companyName }: SubCompanySelectorProps) {
   const { data: subCompanies = [] } = useSubCompaniesByCompany(companyId);
   const { selectedSubCompanyId, setSelectedSubCompany } = useUIStore();
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // Click-to-open (works on touch); closes on outside click or Escape.
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  function choose(id: string) {
+    setSelectedSubCompany(id);
+    setOpen(false);
+  }
 
   const selected = subCompanies.find((sc) => sc.id === selectedSubCompanyId);
   const label = selected ? selected.name : 'All Sub Companies';
 
   return (
-    <div className="hidden sm:flex items-center gap-1.5 text-sm pl-2 border-l border-surface-200">
-      {/* Company name (static) */}
-      <span className="text-surface-500 font-medium">{companyName}</span>
-      <span className="text-surface-300">/</span>
+    <div className="flex items-center gap-1.5 text-sm pl-2 border-l border-surface-200">
+      {/* Company name (static); dropped on phones to leave room for the picker */}
+      <span className="hidden sm:inline text-surface-500 font-medium">{companyName}</span>
+      <span className="hidden sm:inline text-surface-300">/</span>
 
       {/* Sub-company dropdown */}
-      <div className="relative group">
+      <div className="relative" ref={rootRef}>
         <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-haspopup="listbox"
+          aria-expanded={open}
           className={cn(
             'flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition-colors text-sm font-semibold',
             selectedSubCompanyId
@@ -33,19 +60,22 @@ export function SubCompanySelector({ companyId, companyName }: SubCompanySelecto
           aria-label="Select sub company"
         >
           <GitBranch className="h-3.5 w-3.5 flex-shrink-0 opacity-60" />
-          <span className="max-w-[160px] truncate">{label}</span>
+          <span className="max-w-[84px] sm:max-w-[160px] truncate">{label}</span>
           <ChevronDown className="h-3.5 w-3.5 opacity-50 flex-shrink-0" />
         </button>
 
         {/* Dropdown */}
-        <div className={cn(
+        {open && (
+        <div role="listbox" aria-label="Sub companies" className={cn(
           'absolute left-0 top-full mt-1.5 w-56 bg-card border border-surface-200 rounded-xl shadow-soft-lg z-50',
-          'hidden group-hover:block group-focus-within:block',
           'animate-fade-in'
         )}>
           {/* All sub-companies option */}
           <button
-            onClick={() => setSelectedSubCompany('')}
+            type="button"
+            role="option"
+            aria-selected={!selectedSubCompanyId}
+            onClick={() => choose('')}
             className={cn(
               'flex items-center gap-2.5 w-full px-3 py-2.5 text-sm text-left rounded-t-xl transition-colors',
               !selectedSubCompanyId
@@ -72,7 +102,10 @@ export function SubCompanySelector({ companyId, companyName }: SubCompanySelecto
                 return (
                   <button
                     key={sc.id}
-                    onClick={() => setSelectedSubCompany(sc.id)}
+                    type="button"
+                    role="option"
+                    aria-selected={isActive}
+                    onClick={() => choose(sc.id)}
                     className={cn(
                       'flex items-center gap-2.5 w-full px-3 py-2.5 text-sm text-left last:rounded-b-xl transition-colors',
                       isActive
@@ -101,6 +134,7 @@ export function SubCompanySelector({ companyId, companyName }: SubCompanySelecto
             </div>
           )}
         </div>
+        )}
       </div>
     </div>
   );

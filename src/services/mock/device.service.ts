@@ -4,14 +4,16 @@ import type {
 } from '@/types/device';
 import type { PaginatedResponse, PaginationParams, FilterParams } from '@/types/common';
 import { mockDevices, mockDeviceAllocations } from '@/mocks/data/devices';
-import { sleep } from '@/lib/utils';
+import { nextId, sleep } from '@/lib/utils';
 import { assertWritable } from './writeGuard';
 import { format, subDays } from 'date-fns';
 import { getAllAttendanceRecords } from './attendance.service';
 import { MANUAL_DEVICE_ID } from './attendanceEngine';
-import { logActivity, getActivityActorName } from './activityLog.service';
+import { logActivity, getActivityActor, getActivityActorName } from './activityLog.service';
 import { getCompaniesSnapshot, getSubCompaniesSnapshot } from './company.service';
 import { sortRecords } from '@/lib/sort';
+import { assertUniqueFields } from './unique';
+import { assertFeatureEnabled } from './module.service';
 
 // eslint-disable-next-line prefer-const
 let devices: Device[] = [...mockDevices];
@@ -21,10 +23,20 @@ export function getDevicesSnapshot(): Device[] {
   return devices;
 }
 
+/**
+ * A device can move between companies, so an Admin only sees what concerns their own company:
+ * punches of their own employees and allocations to their company. Super Admin roles see everything.
+ */
+function visibleToActor(record: { companyId?: string }): boolean {
+  const actor = getActivityActor();
+  return !actor || actor.role !== 'ADMIN' || record.companyId === actor.companyId;
+}
+
 export const deviceService = {
   async getDevices(
     params?: PaginationParams & FilterParams & { companyId?: string; subCompanyId?: string; status?: string }
   ): Promise<PaginatedResponse<Device>> {
+    assertFeatureEnabled('time.devices');
     await sleep(400);
     let filtered = [...devices];
     if (params?.companyId) filtered = filtered.filter((d) => d.companyId === params.companyId);
@@ -45,6 +57,7 @@ export const deviceService = {
   },
 
   async getDeviceById(id: string): Promise<Device> {
+    assertFeatureEnabled('time.devices');
     await sleep(200);
     const device = devices.find((d) => d.id === id);
     if (!device) throw new Error('Device not found');
@@ -54,9 +67,10 @@ export const deviceService = {
   async createDevice(payload: CreateDevicePayload): Promise<Device> {
     assertWritable();
     await sleep(600);
+    assertUniqueFields(devices, payload, [['deviceId', 'Device ID'], ['serialNumber', 'Serial number'], ['macAddress', 'MAC address']]);
     const newDevice: Device = {
       ...payload,
-      id: `device-${String(devices.length + 1).padStart(3, '0')}`,
+      id: nextId('device', devices),
       status: 'UNALLOCATED',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -69,6 +83,7 @@ export const deviceService = {
   async updateDevice(id: string, payload: Partial<CreateDevicePayload>): Promise<Device> {
     assertWritable();
     await sleep(500);
+    assertUniqueFields(devices, payload, [['deviceId', 'Device ID'], ['serialNumber', 'Serial number'], ['macAddress', 'MAC address']], id);
     const idx = devices.findIndex((d) => d.id === id);
     if (idx === -1) throw new Error('Device not found');
     devices[idx] = { ...devices[idx], ...payload, updatedAt: new Date().toISOString() };
@@ -83,6 +98,9 @@ export const deviceService = {
     if (!device) throw new Error('Device not found');
     const company = getCompaniesSnapshot().find((c) => c.id === payload.companyId);
     const subCompany = getSubCompaniesSnapshot().find((sc) => sc.id === payload.subCompanyId);
+    if (!company || company.status !== 'ACTIVE') throw new Error('Select an active company');
+    if (!subCompany || subCompany.status !== 'ACTIVE') throw new Error('Select an active sub company');
+    if (subCompany.companyId !== company.id) throw new Error('The sub company does not belong to the selected company');
 
     if (
       device.subCompanyId === payload.subCompanyId &&
@@ -105,7 +123,7 @@ export const deviceService = {
     );
 
     const newAllocation: DeviceAllocation = {
-      id: `alloc-${String(allocations.length + 1).padStart(3, '0')}`,
+      id: nextId('alloc', allocations),
       deviceId: payload.deviceId,
       deviceName: device.name,
       companyId: payload.companyId,
@@ -138,9 +156,9 @@ export const deviceService = {
   },
 
   async getAllocations(deviceId?: string): Promise<DeviceAllocation[]> {
+    assertFeatureEnabled('time.devices');
     await sleep(300);
-    if (deviceId) return allocations.filter((a) => a.deviceId === deviceId);
-    return allocations;
+    return allocations.filter((a) => (!deviceId || a.deviceId === deviceId) && visibleToActor(a));
   },
 
   async getUnallocatedDevices(): Promise<Device[]> {
@@ -183,12 +201,13 @@ export const deviceService = {
   },
 
   async getDeviceStats(deviceId: string): Promise<DeviceStats> {
+    assertFeatureEnabled('time.devices');
     await sleep(250);
     const today = format(new Date(), 'yyyy-MM-dd');
     const weekAgo = format(subDays(new Date(), 6), 'yyyy-MM-dd');
     const punches = getAllAttendanceRecords()
       .flatMap((r) => r.punchRecords)
-      .filter((p) => p.deviceId === deviceId);
+      .filter((p) => p.deviceId === deviceId && visibleToActor(p));
     const todays = punches.filter((p) => p.date === today);
     return {
       punchesToday: todays.length,
@@ -203,12 +222,13 @@ export const deviceService = {
     deviceId: string,
     filters?: DevicePunchLogFilters
   ): Promise<PaginatedResponse<DevicePunchLog>> {
+    assertFeatureEnabled('time.devices');
     await sleep(350);
     const q = filters?.search?.toLowerCase();
     const filtered = getAllAttendanceRecords()
       .flatMap((r) => r.punchRecords)
       .filter((p) => {
-        if (p.deviceId !== deviceId || p.deviceId === MANUAL_DEVICE_ID) return false;
+        if (p.deviceId !== deviceId || p.deviceId === MANUAL_DEVICE_ID || !visibleToActor(p)) return false;
         if (filters?.startDate && p.date < filters.startDate) return false;
         if (filters?.endDate && p.date > filters.endDate) return false;
         if (q && !p.employeeName.toLowerCase().includes(q) && !p.employeeCode.toLowerCase().includes(q)) return false;

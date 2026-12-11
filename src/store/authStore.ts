@@ -1,12 +1,14 @@
 import { create } from 'zustand';
 import type { AuthUser } from '@/types/auth';
 import { setActivityActor } from '@/services/mock/activityLog.service';
+import { queryClient } from '@/lib/queryClient';
+import { useUIStore } from './uiStore';
 
 // Mock layer only: lets services attribute audit-log entries to the signed-in user.
 function syncActor(user: AuthUser | null) {
   setActivityActor(
     user
-      ? { id: user.id, name: `${user.firstName} ${user.lastName}`, role: user.role, companyId: user.companyId }
+      ? { id: user.id, name: `${user.firstName} ${user.lastName}`, role: user.role, companyId: user.companyId, subCompanyId: user.subCompanyId }
       : null
   );
 }
@@ -49,7 +51,10 @@ export const useAuthStore = create<AuthStore>((set) => ({
       return { user };
     }),
 
+  // Drops everything tied to the signed-in user so the next account never sees their cached data or scope.
   clearAuth: () => {
+    queryClient.clear();
+    useUIStore.getState().setSelectedSubCompany('');
     localStorage.removeItem(STORAGE_KEY_USER);
     localStorage.removeItem(STORAGE_KEY_TOKEN);
     syncActor(null);

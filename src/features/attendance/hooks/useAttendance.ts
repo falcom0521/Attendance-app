@@ -37,11 +37,11 @@ export function useAttendanceRecord(employeeId: string, date: string) {
   });
 }
 
-export function useEmployeeMonthlyAttendance(employeeId: string, month: number, year: number) {
+export function useEmployeeMonthlyAttendance(employeeId: string, month: number, year: number, enabled = true) {
   return useQuery({
     queryKey: attendanceKeys.employeeMonthly(employeeId, month, year),
     queryFn: () => attendanceService.getEmployeeMonthlyAttendance(employeeId, month, year),
-    enabled: !!(employeeId && month && year),
+    enabled: enabled && !!(employeeId && month && year),
   });
 }
 

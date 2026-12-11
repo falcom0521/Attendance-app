@@ -33,12 +33,7 @@ export function AdminDashboard() {
     navigate(`/admin/attendance?${params.toString()}`);
   };
 
-  // Convert departmentDistribution to DepartmentAttendanceChart format
-  const deptAttendance = (data?.departmentDistribution ?? []).map((d) => ({
-    dept: d.name,
-    present: Math.round(d.value * 0.85),
-    total: d.value,
-  }));
+  const deptAttendance = data?.departmentAttendance ?? [];
 
   return (
     <div className="page-container">
@@ -71,7 +66,7 @@ export function AdminDashboard() {
               value={data?.presentToday ?? 0}
               icon={<Clock className="h-5 w-5" />}
               color="green"
-              subtitle="On time"
+              subtitle="Incl. late & early out"
               onClick={() => toAttendance('PRESENT')}
             />
             <StatCard

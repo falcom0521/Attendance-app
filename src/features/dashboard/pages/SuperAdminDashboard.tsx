@@ -5,6 +5,7 @@ import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { BarChart } from '@/components/charts/BarChart';
 import { DonutChart } from '@/components/charts/DonutChart';
+import { useChartTheme } from '@/components/charts/useChartTheme';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useSuperAdminDashboard } from '../hooks/useDashboard';
 import { formatDateTime } from '@/utils/date';
@@ -18,6 +19,7 @@ const ACTION_VARIANT: Record<string, 'success' | 'info' | 'warning' | 'danger' |
 export function SuperAdminDashboard() {
   const navigate = useNavigate();
   const { data, isLoading } = useSuperAdminDashboard();
+  const chart = useChartTheme();
 
   return (
     <div className="page-container">
@@ -53,7 +55,7 @@ export function SuperAdminDashboard() {
             <BarChart
               data={data?.companyTrend ?? []}
               xAxisKey="month"
-              bars={[{ dataKey: 'companies', color: '#3b82f6', name: 'Companies' }]}
+              bars={[{ dataKey: 'companies', color: chart.accent, name: 'Companies' }]}
               height={240}
             />
           </CardBody>

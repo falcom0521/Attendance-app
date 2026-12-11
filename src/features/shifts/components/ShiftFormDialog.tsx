@@ -81,7 +81,7 @@ export function ShiftFormDialog({ open, onClose, shift }: { open: boolean; onClo
         toast.success('Shift created', data.name);
       }
       onClose();
-    } catch { toast.error('Failed'); }
+    } catch (err) { toast.error('Failed', err instanceof Error ? err.message : ''); }
   }
 
   return (

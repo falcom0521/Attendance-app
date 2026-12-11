@@ -6,9 +6,11 @@ interface SwitchProps {
   label?: string;
   disabled?: boolean;
   size?: 'sm' | 'md';
+  /** Keep the label for screen readers only. */
+  hideLabel?: boolean;
 }
 
-export function Switch({ checked, onChange, label, disabled, size = 'md' }: SwitchProps) {
+export function Switch({ checked, onChange, label, disabled, size = 'md', hideLabel }: SwitchProps) {
   const trackSize = size === 'sm' ? 'h-4 w-7' : 'h-5 w-9';
   const thumbSize = size === 'sm' ? 'h-3 w-3' : 'h-4 w-4';
   const thumbTranslate = size === 'sm' ? 'translate-x-3.5' : 'translate-x-4';
@@ -18,7 +20,8 @@ export function Switch({ checked, onChange, label, disabled, size = 'md' }: Swit
       <button
         role="switch"
         aria-checked={checked}
-        onClick={() => !disabled && onChange(!checked)}
+        disabled={disabled}
+        onClick={() => onChange(!checked)}
         className={cn(
           'relative inline-flex flex-shrink-0 rounded-full transition-colors duration-200',
           'focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2',
@@ -37,7 +40,7 @@ export function Switch({ checked, onChange, label, disabled, size = 'md' }: Swit
           )}
         />
       </button>
-      {label && <span className="text-sm font-medium text-surface-700">{label}</span>}
+      {label && <span className={cn('text-sm font-medium text-surface-700', hideLabel && 'sr-only')}>{label}</span>}
     </label>
   );
 }

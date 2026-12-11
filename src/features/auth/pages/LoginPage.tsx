@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, ArrowRight, Clock, Eye, EyeOff, Lock, Mail, Users } from 'lucide-react';
+import { AlertCircle, ArrowRight, Clock, Eye, EyeOff, Lock, Mail, Users, Wallet } from 'lucide-react';
 import { loginSchema, type LoginFormData } from '../schemas/login.schema';
 import { useAuth } from '../hooks/useAuth';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { env } from '@/config/environment';
+import { homePathForRole } from '@/config/navigation';
 import { cn } from '@/lib/utils';
 
 // Demo accounts are kept for the mock phase. Remove this block (and the chips below) when real auth is live.
@@ -17,6 +18,7 @@ const DEMO_ACCOUNTS = [
   { short: 'Read-only', role: 'Super Admin (Read-only)', description: 'View only', email: 'viewer@example.com', password: 'password123', icon: Eye },
   { short: 'Admin', role: 'Admin', description: 'All sub companies', email: 'admin@example.com', password: 'password123', icon: Users },
   { short: 'HR', role: 'HR', description: 'One sub company', email: 'hr@example.com', password: 'password123', icon: Clock },
+  { short: 'Qlink Accounts', role: 'Admin (Accounts)', description: 'Qlink, Kuwait (KWD)', email: 'admin@qlink.com', password: 'password123', icon: Wallet },
 ];
 
 /** Soft drifting colour glows over a faint grid. One continuous canvas behind both halves of the page. */
@@ -55,7 +57,8 @@ function BrandMark({ className }: { className?: string }) {
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const location = useLocation();
+  const { login, user, isAuthenticated } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState('');
 
@@ -73,18 +76,19 @@ export function LoginPage() {
   async function onSubmit(data: LoginFormData) {
     setServerError('');
     try {
-      await login(data);
-      // Redirect after login based on role (router will handle via auth store)
-      const stored = localStorage.getItem('auth_user');
-      if (stored) {
-        const user = JSON.parse(stored) as { role: string };
-        if (user.role === 'SUPER_ADMIN' || user.role === 'SUPER_ADMIN_VIEWER') navigate('/super-admin/dashboard');
-        else if (user.role === 'ADMIN') navigate('/admin/dashboard');
-        else navigate('/hr/dashboard');
-      }
+      const signedIn = await login(data);
+      navigate(redirectTarget(signedIn.role), { replace: true });
     } catch (err) {
       setServerError(err instanceof Error ? err.message : 'Login failed. Please try again.');
     }
+  }
+
+  // Back to the page that sent the user to login, but only if it is inside their own portal.
+  function redirectTarget(role: Parameters<typeof homePathForRole>[0]): string {
+    const home = homePathForRole(role);
+    const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+    const portal = home.slice(0, home.indexOf('/', 1) + 1);
+    return from && from.startsWith(portal) ? from : home;
   }
 
   function fillDemo(email: string, password: string) {
@@ -92,6 +96,8 @@ export function LoginPage() {
     setValue('password', password, { shouldValidate: false });
     setServerError('');
   }
+
+  if (isAuthenticated && user) return <Navigate to={redirectTarget(user.role)} replace />;
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-surface-50 text-surface-900">

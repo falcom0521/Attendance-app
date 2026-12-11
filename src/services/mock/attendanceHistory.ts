@@ -1,16 +1,21 @@
 import type { AttendanceRecord, PunchRecord } from '@/types/attendance';
 import type { Employee } from '@/types/employee';
 import type { Shift } from '@/types/shift';
-import { mockEmployees } from '@/mocks/data/employees';
-import { mockShifts } from '@/mocks/data/shifts';
-import { mockHolidays } from '@/mocks/data/holidays';
-import { mockDevices } from '@/mocks/data/devices';
 import { mockAttendanceRecords } from '@/mocks/data/attendance';
 import { format, subDays } from 'date-fns';
 import { parseTimeToMinutes } from '@/utils/date';
 import { buildAttendanceRecord, buildNonWorkingRecord, isoAtMinutes } from './attendanceEngine';
+import { getEmployeesSnapshot } from './employee.service';
+import { getShiftsSnapshot } from './shift.service';
+import { getHolidaysSnapshot } from './holiday.service';
+import { getDevicesSnapshot } from './device.service';
 
 const HISTORY_DAYS = 60;
+
+/** First day the (mock) devices have data for. Nothing before it can be shown as present or absent. */
+export function historyStartDate(): string {
+  return format(subDays(new Date(), HISTORY_DAYS), 'yyyy-MM-dd');
+}
 const DAY_NAMES = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 
 /** Small deterministic hash so generated history is stable between reloads. */
@@ -23,15 +28,15 @@ function hash(input: string): number {
   return h >>> 0;
 }
 
-function pickShift(employee: Employee): Shift | undefined {
+function pickShift(employee: Employee, shifts: Shift[]): Shift | undefined {
   return (
-    mockShifts.find((s) => s.id === employee.shiftId) ??
-    mockShifts.find((s) => s.subCompanyId === employee.subCompanyId)
+    shifts.find((s) => s.id === employee.shiftId) ??
+    shifts.find((s) => s.subCompanyId === employee.subCompanyId)
   );
 }
 
 function pickDevice(employee: Employee, h: number) {
-  const devices = mockDevices.filter(
+  const devices = getDevicesSnapshot().filter(
     (d) => d.subCompanyId === employee.subCompanyId && d.status === 'ONLINE'
   );
   if (devices.length === 0) return undefined;
@@ -93,20 +98,32 @@ function makePunches(
   return punches;
 }
 
-let cache: AttendanceRecord[] | null = null;
+let cache: { signature: string; records: AttendanceRecord[] } | null = null;
 
 /**
  * Device-derived attendance for every employee: the hand-written records for today (Kochi)
  * plus deterministic generated history for the last 60 days and today's other branches.
  */
 export function buildBaseRecords(): AttendanceRecord[] {
-  if (cache) return cache;
-
   const today = new Date();
   const todayStr = format(today, 'yyyy-MM-dd');
+  const employees = getEmployeesSnapshot();
+  const shifts = getShiftsSnapshot();
+  const holidays = getHolidaysSnapshot();
+
+  // Rebuilt when the day rolls over or anything the history depends on changes.
+  const signature = JSON.stringify([
+    todayStr,
+    employees.map((e) => [e.id, e.status, e.shiftId, e.subCompanyId, e.joiningDate, e.createdAt, e.weeklyOff, e.fullName, e.department, e.designation]),
+    shifts.map((s) => [s.id, s.subCompanyId, s.startTime, s.endTime, s.gracePeriodMinutes]),
+    holidays.map((h) => [h.subCompanyId, h.date, h.status]),
+    getDevicesSnapshot().map((d) => [d.id, d.subCompanyId, d.status]),
+  ]);
+  if (cache?.signature === signature) return cache.records;
+
   const seeded = new Set(mockAttendanceRecords.map((r) => `${r.employeeId}|${r.date}`));
   const holidaysBySub = new Map<string, Set<string>>();
-  for (const h of mockHolidays) {
+  for (const h of holidays) {
     if (h.status !== 'ACTIVE') continue;
     if (!holidaysBySub.has(h.subCompanyId)) holidaysBySub.set(h.subCompanyId, new Set());
     holidaysBySub.get(h.subCompanyId)!.add(h.date);
@@ -114,10 +131,12 @@ export function buildBaseRecords(): AttendanceRecord[] {
 
   const records: AttendanceRecord[] = [...mockAttendanceRecords];
 
-  for (const employee of mockEmployees) {
+  for (const employee of employees) {
     if (employee.status !== 'ACTIVE') continue;
-    const shift = pickShift(employee);
+    const shift = pickShift(employee, shifts);
     if (!shift) continue;
+    // Devices only know someone once they are on file, so history starts at the later of joining and creation.
+    const firstDay = [employee.joiningDate, employee.createdAt.slice(0, 10)].sort()[1];
 
     const start = parseTimeToMinutes(shift.startTime);
     let end = parseTimeToMinutes(shift.endTime);
@@ -127,7 +146,7 @@ export function buildBaseRecords(): AttendanceRecord[] {
       const dateObj = subDays(today, i);
       const date = format(dateObj, 'yyyy-MM-dd');
       if (seeded.has(`${employee.id}|${date}`)) continue;
-      if (date < employee.joiningDate) continue;
+      if (date < firstDay) continue;
 
       const weeklyOff = employee.weeklyOff.includes(DAY_NAMES[dateObj.getDay()] ?? '');
       if (weeklyOff) {
@@ -152,9 +171,10 @@ export function buildBaseRecords(): AttendanceRecord[] {
     }
   }
 
-  cache = records.map((r) => ({
+  const withNames = records.map((r) => ({
     ...r,
-    subCompanyName: r.subCompanyName ?? mockEmployees.find((e) => e.id === r.employeeId)?.subCompanyName,
+    subCompanyName: r.subCompanyName ?? employees.find((e) => e.id === r.employeeId)?.subCompanyName,
   }));
-  return cache;
+  cache = { signature, records: withNames };
+  return withNames;
 }

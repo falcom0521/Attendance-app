@@ -54,7 +54,7 @@ export function HRDashboard() {
               value={data?.presentToday ?? 0}
               icon={<Clock className="h-4 w-4" />}
               color="green"
-              subtitle="On time + late"
+              subtitle="Incl. late & early out"
               onClick={() => toAttendance('PRESENT')}
             />
             <StatCard

@@ -105,6 +105,7 @@ export default {
         card: 'rgb(var(--c-card) / <alpha-value>)',
       },
       fontFamily: {
+        arabic: ['"Noto Naskh Arabic"', 'Tahoma', 'sans-serif'],
         sans: [
           'Inter',
           'ui-sans-serif',
@@ -163,6 +164,11 @@ export default {
         'drift-b': 'driftB 28s ease-in-out infinite',
         'drift-c': 'driftC 34s ease-in-out infinite',
         'fade-up': 'fadeUp 0.7s cubic-bezier(0.16, 1, 0.3, 1) both',
+        // Menus, dialogs and their exits
+        'pop-in': 'popIn 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+        'scale-in': 'scaleIn 0.28s cubic-bezier(0.16, 1, 0.3, 1)',
+        'scale-out': 'scaleOut 0.16s ease-in forwards',
+        'fade-out': 'fadeOut 0.16s ease-in forwards',
       },
       keyframes: {
         fadeIn: {
@@ -192,6 +198,22 @@ export default {
         fadeUp: {
           '0%': { opacity: '0', transform: 'translateY(18px)' },
           '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+        popIn: {
+          '0%': { opacity: '0', transform: 'translateY(-6px) scale(0.96)' },
+          '100%': { opacity: '1', transform: 'translateY(0) scale(1)' },
+        },
+        scaleIn: {
+          '0%': { opacity: '0', transform: 'translateY(10px) scale(0.96)' },
+          '100%': { opacity: '1', transform: 'translateY(0) scale(1)' },
+        },
+        scaleOut: {
+          '0%': { opacity: '1', transform: 'scale(1)' },
+          '100%': { opacity: '0', transform: 'translateY(6px) scale(0.97)' },
+        },
+        fadeOut: {
+          '0%': { opacity: '1' },
+          '100%': { opacity: '0' },
         },
         slideInLeft: {
           '0%': { opacity: '0', transform: 'translateX(-100%)' },

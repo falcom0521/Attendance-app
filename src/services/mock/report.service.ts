@@ -1,9 +1,11 @@
 import type { ReportFilters, ExportFormat, ReportGenerationResult } from '@/types/report';
 import { sleep } from '@/lib/utils';
 import { format } from 'date-fns';
+import { assertFeatureEnabled } from './module.service';
 
 export const reportService = {
   async generateReport(filters: ReportFilters): Promise<ReportGenerationResult> {
+    assertFeatureEnabled('time.reports');
     await sleep(1500); // Simulate generation time
 
     const timestamp = format(new Date(), 'yyyyMMdd_HHmmss');
@@ -25,6 +27,7 @@ export const reportService = {
     _filters: Partial<ReportFilters>,
     format: ExportFormat
   ): Promise<ReportGenerationResult> {
+    assertFeatureEnabled('time.reports');
     await sleep(1200);
     const ext = format.toLowerCase() === 'excel' ? 'xlsx' : format.toLowerCase();
     return {
@@ -40,6 +43,7 @@ export const reportService = {
     _filters: Partial<ReportFilters>,
     fmt: ExportFormat
   ): Promise<ReportGenerationResult> {
+    assertFeatureEnabled('time.reports');
     await sleep(1500);
     const ext = fmt.toLowerCase() === 'excel' ? 'xlsx' : fmt.toLowerCase();
     return {

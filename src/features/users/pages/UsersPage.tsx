@@ -17,6 +17,7 @@ import { useCompanies } from '@/features/companies/hooks/useCompanies';
 import type { AppUser } from '@/types/user';
 import { formatDate } from '@/utils/date';
 import type { SortDir } from '@/lib/sort';
+import { canManageUser } from '@/services/mock/user.service';
 
 const ROLE_OPTIONS = [
   { label: 'All Roles', value: '' },
@@ -41,6 +42,7 @@ export function UsersPage() {
   // Both Super Admin roles see the whole platform; only the full one can change anything.
   const isSuperAdmin = isSuperAdminRole(user?.role);
   const canManage = !!user && hasPermission(user.role, 'hr:create');
+  const actor = user ? { id: user.id, role: user.role, companyId: user.companyId } : null;
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [role, setRole] = useState('');
@@ -87,13 +89,13 @@ export function UsersPage() {
     { key: 'createdAt', header: 'Created', sortable: true, sortValue: (r) => r.createdAt, accessor: (r) => formatDate(r.createdAt), width: '120px' },
     {
       key: 'actions', header: 'Actions', width: '90px',
-      accessor: (row) => (
+      accessor: (row) => !canManageUser(actor, row) ? null : (
         <div className="flex items-center gap-1">
-          <button onClick={(e) => { e.stopPropagation(); setEditUser(row); setFormOpen(true); }}
+          <button onClick={(e) => { e.stopPropagation(); setEditUser(row); setFormOpen(true); }} aria-label={`Edit ${row.fullName}`}
             className="p-1.5 rounded-lg text-surface-400 hover:text-brand-600 hover:bg-brand-50 transition-colors"><Pencil className="h-4 w-4" /></button>
           <button onClick={(e) => { e.stopPropagation(); setToggleTarget(row); }}
             className="p-1.5 rounded-lg text-surface-400 hover:text-warning-600 hover:bg-warning-50 transition-colors"
-            title={row.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}>
+            title={row.status === 'ACTIVE' ? 'Deactivate' : 'Activate'} aria-label={`${row.status === 'ACTIVE' ? 'Deactivate' : 'Activate'} ${row.fullName}`}>
             {row.status === 'ACTIVE' ? <ToggleRight className="h-4 w-4" /> : <ToggleLeft className="h-4 w-4" />}
           </button>
         </div>
@@ -108,7 +110,7 @@ export function UsersPage() {
     try {
       await toggleStatus.mutateAsync(toggleTarget.id);
       toast.success(`User ${toggleTarget.status === 'ACTIVE' ? 'deactivated' : 'activated'}`, toggleTarget.fullName);
-    } catch { toast.error('Failed to update'); }
+    } catch (err) { toast.error('Failed to update', err instanceof Error ? err.message : ''); }
     finally { setToggleTarget(null); }
   }
 

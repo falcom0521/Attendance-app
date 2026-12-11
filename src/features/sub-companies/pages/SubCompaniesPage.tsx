@@ -97,7 +97,7 @@ export function SubCompaniesPage() {
     try {
       await toggleStatus.mutateAsync(toggleTarget.id);
       toast.success(`Sub company ${toggleTarget.status === 'ACTIVE' ? 'deactivated' : 'activated'}`, toggleTarget.name);
-    } catch { toast.error('Failed to update status'); }
+    } catch (err) { toast.error('Failed to update status', err instanceof Error ? err.message : ''); }
     finally { setToggleTarget(null); }
   }
 

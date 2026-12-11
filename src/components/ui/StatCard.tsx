@@ -64,8 +64,8 @@ export function StatCard({
       type={onClick ? 'button' : undefined}
       onClick={onClick}
       className={cn(
-        'card p-5 w-full text-left hover:border-surface-300 transition-colors duration-200',
-        onClick && 'cursor-pointer hover:shadow-soft-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40',
+        'card p-5 w-full text-left transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-surface-300 hover:shadow-soft-md',
+        onClick && 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40',
         className
       )}
     >
@@ -93,7 +93,7 @@ export function StatCard({
           </div>
         </div>
         {icon && (
-          <div className={cn('flex-shrink-0 p-2.5 rounded-lg', colors.icon)}>
+          <div className={cn('flex-shrink-0 p-2.5 rounded-xl', colors.icon)}>
             {icon}
           </div>
         )}

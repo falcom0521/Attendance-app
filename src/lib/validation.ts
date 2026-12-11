@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { differenceInCalendarDays, differenceInYears, isValid, parseISO } from 'date-fns';
+import { todayISO } from '@/utils/date';
 
 /**
  * Shared, reusable validation rules. Every form builds its zod schema from these so the same field
@@ -18,8 +19,6 @@ export const LIMITS = {
   email: 120,
   search: 100,
 } as const;
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 // ── Text ────────────────────────────────────────────────────────────────────
 /** Required text: trimmed, at least `min` (default 1) and at most `max` characters. */
@@ -135,7 +134,7 @@ export function dateField(label: string) {
 
 /** Valid date that is today or earlier. */
 export function pastOrTodayDate(label: string) {
-  return dateField(label).refine((v) => !isRealDate(v) || v <= today(), `${label} cannot be in the future`);
+  return dateField(label).refine((v) => !isRealDate(v) || v <= todayISO(), `${label} cannot be in the future`);
 }
 
 /** Minimum age at which someone can be employed. */
@@ -158,9 +157,9 @@ export function joiningDateProblem(dob: string, joining: string, minAge = MIN_EM
 /** Valid date of birth: not in the future and at least `minAge` years old. */
 export function birthDateField(minAge = MIN_EMPLOYEE_AGE) {
   return dateField('Date of birth')
-    .refine((v) => !isRealDate(v) || v <= today(), 'Date of birth cannot be in the future')
+    .refine((v) => !isRealDate(v) || v <= todayISO(), 'Date of birth cannot be in the future')
     .refine(
-      (v) => !isRealDate(v) || v > today() || differenceInYears(new Date(), parseISO(v)) >= minAge,
+      (v) => !isRealDate(v) || v > todayISO() || differenceInYears(new Date(), parseISO(v)) >= minAge,
       `Employee must be at least ${minAge} years old`
     )
     .refine((v) => !isRealDate(v) || v >= '1900-01-01', 'Enter a valid date of birth');

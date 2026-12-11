@@ -16,6 +16,7 @@ import { ErrorState } from '@/components/feedback/ErrorState';
 import { useToast } from '@/components/feedback/ToastContext';
 import { useCompany, useSubCompaniesByCompany, useToggleCompanyStatus } from '../hooks/useCompanies';
 import { CompanyFormDialog } from '../components/CompanyFormDialog';
+import { CompanyModulesCard } from '../components/CompanyModulesCard';
 import { SubCompanyFormDialog } from '@/features/sub-companies/components/SubCompanyFormDialog';
 import { useDevices } from '@/features/devices/hooks/useDevices';
 import { useUsers } from '@/features/users/hooks/useUsers';
@@ -126,6 +127,7 @@ export function CompanyDetailPage() {
     { id: 'sub-companies', label: 'Sub Companies', badge: subCompanies.length },
     { id: 'devices', label: 'Devices', badge: devices.length },
     { id: 'users', label: 'Users', badge: users.length },
+    { id: 'modules', label: 'Modules' },
     { id: 'activity', label: 'Activity' },
   ];
 
@@ -242,6 +244,10 @@ export function CompanyDetailPage() {
           onRowClick={setViewUser}
           emptyState={{ title: 'No users', icon: <UserCog className="h-8 w-8" /> }}
         />
+      )}
+
+      {tab === 'modules' && (
+        <CompanyModulesCard companyId={company.id} companyName={company.name} canEdit={canUpdate} />
       )}
 
       {tab === 'activity' && (

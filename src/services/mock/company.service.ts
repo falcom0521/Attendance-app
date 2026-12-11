@@ -2,13 +2,14 @@ import type { Company, SubCompany, CreateCompanyPayload, CreateSubCompanyPayload
 import type { PaginatedResponse, PaginationParams, FilterParams } from '@/types/common';
 import { mockCompanies } from '@/mocks/data/companies';
 import { mockSubCompanies } from '@/mocks/data/subCompanies';
-import { sleep } from '@/lib/utils';
+import { nextId, sleep } from '@/lib/utils';
 import { assertWritable } from './writeGuard';
 import { getEmployeesSnapshot } from './employee.service';
 import { getDevicesSnapshot } from './device.service';
 import { getUsersSnapshot } from './user.service';
 import { logActivity } from './activityLog.service';
 import { sortRecords } from '@/lib/sort';
+import { assertUniqueFields } from './unique';
 
 // eslint-disable-next-line prefer-const
 let companies: Company[] = [...mockCompanies];
@@ -75,9 +76,10 @@ export const companyService = {
   async createCompany(payload: CreateCompanyPayload): Promise<Company> {
     assertWritable();
     await sleep(600);
+    assertUniqueFields(companies, payload, [['code', 'Company code']]);
     const newCompany: Company = {
       ...payload,
-      id: `company-${String(companies.length + 1).padStart(3, '0')}`,
+      id: nextId('company', companies),
       subCompanyCount: 0,
       deviceCount: 0,
       employeeCount: 0,
@@ -92,9 +94,15 @@ export const companyService = {
   async updateCompany(id: string, payload: Partial<CreateCompanyPayload>): Promise<Company> {
     assertWritable();
     await sleep(500);
+    assertUniqueFields(companies, payload, [['code', 'Company code']], id);
     const idx = companies.findIndex((c) => c.id === id);
     if (idx === -1) throw new Error('Company not found');
     companies[idx] = { ...companies[idx], ...payload, updatedAt: new Date().toISOString() };
+    // Records copy the company name for display; keep them in step with a rename.
+    const name = companies[idx].name;
+    for (const list of [subCompanies, getEmployeesSnapshot(), getUsersSnapshot(), getDevicesSnapshot()] as Array<Array<{ companyId?: string; companyName?: string }>>) {
+      for (const r of list) if (r.companyId === id) r.companyName = name;
+    }
     logActivity({ action: 'UPDATED', module: 'Companies', target: companies[idx].name, targetId: id, details: 'Company details updated', companyId: id });
     return withCounts(companies[idx]);
   },
@@ -151,10 +159,11 @@ export const companyService = {
   async createSubCompany(payload: CreateSubCompanyPayload): Promise<SubCompany> {
     assertWritable();
     await sleep(600);
+    assertUniqueFields(subCompanies, payload, [['code', 'Sub company code']]);
     const company = companies.find((c) => c.id === payload.companyId);
     const newSub: SubCompany = {
       ...payload,
-      id: `sub-${String(subCompanies.length + 1).padStart(3, '0')}`,
+      id: nextId('sub', subCompanies),
       companyName: company?.name ?? '',
       employeeCount: 0,
       deviceCount: 0,
@@ -171,9 +180,19 @@ export const companyService = {
   async updateSubCompany(id: string, payload: Partial<CreateSubCompanyPayload>): Promise<SubCompany> {
     assertWritable();
     await sleep(500);
+    assertUniqueFields(subCompanies, payload, [['code', 'Sub company code']], id);
     const idx = subCompanies.findIndex((sc) => sc.id === id);
     if (idx === -1) throw new Error('Sub company not found');
-    subCompanies[idx] = { ...subCompanies[idx], ...payload, updatedAt: new Date().toISOString() };
+    // Employees, devices and users all hang off the parent company, so a branch cannot change parent.
+    const { companyId, ...changes } = payload;
+    if (companyId && companyId !== subCompanies[idx].companyId) {
+      throw new Error('A sub company cannot be moved to another company');
+    }
+    subCompanies[idx] = { ...subCompanies[idx], ...changes, updatedAt: new Date().toISOString() };
+    // Records copy the branch name for display; keep them in step with a rename.
+    const { id: subId, name } = subCompanies[idx];
+    for (const e of getEmployeesSnapshot()) if (e.subCompanyId === subId) e.subCompanyName = name;
+    for (const u of getUsersSnapshot()) if (u.subCompanyId === subId) u.subCompanyName = name;
     logActivity({ action: 'UPDATED', module: 'Sub Companies', target: subCompanies[idx].name, targetId: id, details: 'Sub company details updated', companyId: subCompanies[idx].companyId });
     return subWithCounts(subCompanies[idx]);
   },

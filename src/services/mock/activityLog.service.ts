@@ -2,7 +2,7 @@ import type { ActivityLog, ActivityLogFilters } from '@/types/activity';
 import type { PaginatedResponse } from '@/types/common';
 import { mockActivityLogs } from '@/mocks/data/activityLogs';
 import { mockUsers } from '@/mocks/data/users';
-import { mockSubCompanies } from '@/mocks/data/subCompanies';
+import { getSubCompaniesSnapshot } from './company.service';
 import { sleep } from '@/lib/utils';
 import { sortRecords } from '@/lib/sort';
 
@@ -16,6 +16,7 @@ export interface ActivityActor {
   name: string;
   role: string;
   companyId?: string;
+  subCompanyId?: string;
 }
 
 let currentActor: ActivityActor | null = null;
@@ -32,6 +33,10 @@ export function getActivityActorName(): string {
   return currentActor?.name ?? 'System';
 }
 
+export function getActivityActor(): ActivityActor | null {
+  return currentActor;
+}
+
 export function setActivityActor(actor: ActivityActor | null): void {
   currentActor = actor;
 }
@@ -39,7 +44,7 @@ export function setActivityActor(actor: ActivityActor | null): void {
 /** Seeded logs carry no company, so infer it from the target or the acting user. */
 function inferCompanyId(log: ActivityLog): string | undefined {
   if (log.module === 'Companies') return log.targetId;
-  if (log.module === 'Sub Companies') return mockSubCompanies.find((s) => s.id === log.targetId)?.companyId;
+  if (log.module === 'Sub Companies') return getSubCompaniesSnapshot().find((s) => s.id === log.targetId)?.companyId;
   return mockUsers.find((u) => u.id === log.userId)?.companyId;
 }
 

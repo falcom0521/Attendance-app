@@ -46,5 +46,6 @@ export interface CreateEmployeePayload {
   subCompanyId: string;
   /** Required: every employee must be assigned a shift so attendance can be calculated. */
   shiftId: string;
-  weeklyOff: string[];
+  /** Omit to use the days the sub company does not work. */
+  weeklyOff?: string[];
 }

@@ -20,6 +20,7 @@ import type { RequestType, LeaveType } from '@/types/request';
 import { useCreateRequest, useLeaveBalances } from '../hooks/useRequests';
 import { LEAVE_TYPE_OPTIONS, REQUEST_TYPE_LABEL } from '../utils';
 import { reasonField } from '@/lib/validation';
+import { useFeatureAccess } from '@/features/modules/hooks/useModules';
 
 const punchPair = z.object({ punchIn: z.string(), punchOut: z.string() });
 
@@ -118,11 +119,17 @@ export function RequestFormDialog({ open, onClose, initial, lockType = false }: 
 
   // For a missing punch, show what the device did record so the right side is corrected.
   const { data: record } = useAttendanceRecord(type === 'MISSING_PUNCH' ? employeeId : '', date);
+  const access = useFeatureAccess();
+  const leavesOn = access.isFeatureEnabled('time.leaves');
+  // Only offer the request types the company has switched on.
+  const typeOptions = TYPE_OPTIONS.filter((o) =>
+    access.isFeatureEnabled(o.value === 'LEAVE' ? 'time.leaves' : 'time.requests')
+  );
   const { data: balances = [] } = useLeaveBalances({
     companyId: scope.companyId,
     subCompanyId: employee?.subCompanyId,
     year: date ? parseISO(date).getFullYear() : undefined,
-  });
+  }, leavesOn);
 
   useEffect(() => {
     if (!open) return;
@@ -205,7 +212,7 @@ export function RequestFormDialog({ open, onClose, initial, lockType = false }: 
         {!lockType && (
           <Select
             label="Request Type"
-            options={TYPE_OPTIONS.map((o) => ({ label: o.label, value: o.value }))}
+            options={typeOptions.map((o) => ({ label: o.label, value: o.value }))}
             {...register('type')}
           />
         )}

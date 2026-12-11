@@ -7,6 +7,7 @@ import type { AttendanceRecord } from '@/types/attendance';
 import { getRecordsForDate } from './attendance.service';
 import { sleep } from '@/lib/utils';
 import { format, subDays, subMonths, startOfMonth, endOfMonth } from 'date-fns';
+import { assertModuleEnabled } from './module.service';
 
 export interface SuperAdminDashboardData {
   totalCompanies: number;
@@ -33,6 +34,7 @@ export interface AdminDashboardData {
   totalDevices: number;
   attendanceTrend: Array<{ date: string; present: number; absent: number; late: number }>;
   departmentDistribution: Array<{ name: string; value: number; color: string }>;
+  departmentAttendance: Array<{ dept: string; present: number; total: number }>;
 }
 
 export interface HRDashboardData {
@@ -119,9 +121,10 @@ export const dashboardService = {
   },
 
   async getAdminDashboard(companyId: string, subCompanyId?: string): Promise<AdminDashboardData> {
+    assertModuleEnabled('time');
     await sleep(500);
 
-    const allCompanyEmployees = getEmployeesSnapshot().filter((e) => e.companyId === companyId);
+    const allCompanyEmployees = getEmployeesSnapshot().filter((e) => e.companyId === companyId && e.status === 'ACTIVE');
     const filteredEmployees = subCompanyId
       ? allCompanyEmployees.filter((e) => e.subCompanyId === subCompanyId)
       : allCompanyEmployees;
@@ -143,19 +146,27 @@ export const dashboardService = {
       color: COLORS[i] ?? '#3b82f6',
     }));
 
+    const departmentAttendance = depts.map((dept) => ({
+      dept,
+      present: todayRecords.filter((r) => r.department === dept && ATTENDED.has(r.status)).length,
+      total: filteredEmployees.filter((e) => e.department === dept).length,
+    }));
+
     return {
       totalEmployees: filteredEmployees.length,
-      presentToday: todayRecords.filter((r) => r.status === 'PRESENT' || r.status === 'LATE').length,
+      presentToday: todayRecords.filter((r) => ATTENDED.has(r.status)).length,
       absentToday:  todayRecords.filter((r) => r.status === 'ABSENT').length,
       lateToday:    todayRecords.filter((r) => r.status === 'LATE').length,
       totalSubCompanies: subCompanyId ? 1 : subCompanies.length,
       totalDevices: companyDevices.length,
       attendanceTrend,
       departmentDistribution,
+      departmentAttendance,
     };
   },
 
   async getHRDashboard(subCompanyId: string): Promise<HRDashboardData> {
+    assertModuleEnabled('time');
     await sleep(500);
 
     const subEmployees = getEmployeesSnapshot().filter((e) => e.subCompanyId === subCompanyId);
@@ -172,7 +183,7 @@ export const dashboardService = {
 
     return {
       totalEmployees: subEmployees.filter((e) => e.status === 'ACTIVE').length,
-      presentToday: todayRecords.filter((r) => r.status === 'PRESENT' || r.status === 'LATE').length,
+      presentToday: todayRecords.filter((r) => ATTENDED.has(r.status)).length,
       absentToday: todayRecords.filter((r) => r.status === 'ABSENT').length,
       lateToday: todayRecords.filter((r) => r.status === 'LATE').length,
       earlyOut: todayRecords.filter((r) => r.status === 'EARLY_OUT').length,

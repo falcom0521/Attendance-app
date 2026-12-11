@@ -28,10 +28,10 @@ export function PageHeader({ title, subtitle, action, breadcrumbs, className }: 
             ))}
           </nav>
         )}
-        <h1 className="text-xl font-bold text-surface-900">{title}</h1>
+        <h1 className="text-[22px] leading-tight font-bold tracking-tight text-surface-900">{title}</h1>
         {subtitle && <p className="text-sm text-surface-500 mt-0.5">{subtitle}</p>}
       </div>
-      {action && <div className="flex items-center gap-3 flex-shrink-0">{action}</div>}
+      {action && <div className="flex flex-wrap items-center gap-2 sm:gap-3 sm:flex-shrink-0">{action}</div>}
     </div>
   );
 }

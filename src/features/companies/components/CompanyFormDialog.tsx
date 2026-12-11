@@ -47,10 +47,12 @@ export function CompanyFormDialog({ open, onClose, company }: Props) {
     defaultValues: { status: 'ACTIVE', country: 'India' },
   });
 
+  // Re-seed on every open so a cancelled edit or the last created company never leaks into the next form.
   useEffect(() => {
+    if (!open) return;
     if (company) reset({ ...company });
     else reset({ status: 'ACTIVE', country: 'India' });
-  }, [company, reset]);
+  }, [open, company, reset]);
 
   async function onSubmit(data: FormData) {
     try {

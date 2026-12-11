@@ -2,6 +2,7 @@ import type { LoginCredentials, AuthUser } from '@/types/auth';
 import { sleep } from '@/lib/utils';
 import { logActivity } from '@/services/mock/activityLog.service';
 import { getUsersSnapshot, getUserPassword } from '@/services/mock/user.service';
+import { getCompaniesSnapshot, getSubCompaniesSnapshot } from '@/services/mock/company.service';
 import type { AppUser } from '@/types/user';
 
 // In-memory password overrides so a changed password works until the page reloads (mock only).
@@ -32,6 +33,12 @@ export const authService = {
     }
     if (record.status !== 'ACTIVE') {
       throw new Error('Account is inactive. Contact your administrator.');
+    }
+    // A deactivated company or branch locks out everyone in it.
+    const company = record.companyId ? getCompaniesSnapshot().find((c) => c.id === record.companyId) : undefined;
+    const subCompany = record.subCompanyId ? getSubCompaniesSnapshot().find((sc) => sc.id === record.subCompanyId) : undefined;
+    if (company?.status === 'INACTIVE' || subCompany?.status === 'INACTIVE') {
+      throw new Error('Your organisation is inactive. Contact your administrator.');
     }
     const token = `mock-token-${record.id}-${Date.now()}`;
     return { user: toAuthUser(record), token };

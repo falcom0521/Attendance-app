@@ -39,7 +39,11 @@ export type Permission =
   | 'activityLogs:view'
   | 'dashboard:super'
   | 'dashboard:admin'
-  | 'dashboard:hr';
+  | 'dashboard:hr'
+  | 'accounts:view'
+  | 'accounts:manage'
+  | 'accounts:viewMargin'
+  | 'accounts:setup';
 
 export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   SUPER_ADMIN: [
@@ -108,6 +112,11 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'configuration:view',
     'configuration:manage',
     'dashboard:admin',
+    // Accounts (only usable when the company has the Accounts module)
+    'accounts:view',
+    'accounts:manage',
+    'accounts:viewMargin',
+    'accounts:setup',
   ],
   HR: [
     'employees:create',

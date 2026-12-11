@@ -27,12 +27,14 @@ import type { ExportFormat } from '@/types/report';
 import type { AttendanceRecord } from '@/types/attendance';
 import { useSort } from '@/hooks/useSort';
 import { SortableTh } from '@/components/ui/SortableTh';
+import { useFeatureAccess } from '@/features/modules/hooks/useModules';
 
 const PAGE_SIZE = 15;
 
 export function MonthlyAttendancePage() {
   const toast = useToast();
   const { user } = useAuthStore();
+  const reportsOn = useFeatureAccess().isFeatureEnabled('time.reports');
   const scope = useSubCompanyScope();
   const { month: curMonth, year: curYear } = currentMonthYear();
 
@@ -180,7 +182,7 @@ export function MonthlyAttendancePage() {
 
         {/* Export buttons */}
         <div className="flex gap-2 items-end pb-0.5 ml-auto">
-          {(['EXCEL', 'PDF', 'CSV'] as const).map((fmt) => (
+          {reportsOn && (['EXCEL', 'PDF', 'CSV'] as const).map((fmt) => (
             <Button
               key={fmt}
               variant="outline"

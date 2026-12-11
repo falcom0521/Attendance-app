@@ -106,7 +106,7 @@ export function EmployeesPage() {
     try {
       await toggleStatus.mutateAsync(toggleTarget.id);
       toast.success(`Employee ${toggleTarget.status === 'ACTIVE' ? 'deactivated' : 'activated'}`, toggleTarget.fullName);
-    } catch { toast.error('Failed'); }
+    } catch (err) { toast.error('Failed', err instanceof Error ? err.message : ''); }
     finally { setToggleTarget(null); }
   }
 

@@ -44,7 +44,7 @@ export function UserFormDialog({ open, onClose, editUser }: { open: boolean; onC
 
   const { data: companiesData } = useCompanies({ page: 1, pageSize: 100 });
 
-  const { register, handleSubmit, reset, watch, formState: { errors, isSubmitting } } = useForm<FormData>({
+  const { register, handleSubmit, reset, watch, setValue, formState: { errors, isSubmitting } } = useForm<FormData>({
     resolver: zodResolver(schema),
     mode: 'onTouched',
     defaultValues: { role: 'HR', status: 'ACTIVE', companyId: currentUser?.companyId ?? '' },
@@ -68,18 +68,20 @@ export function UserFormDialog({ open, onClose, editUser }: { open: boolean; onC
       ]
     : [{ label: 'HR', value: 'HR' }];
 
+  // Re-seed on every open so a cancelled edit or the last created user never leaks into the next form.
   useEffect(() => {
+    if (!open) return;
     if (editUser) {
       reset({
         firstName: editUser.firstName, lastName: editUser.lastName,
         email: editUser.email, phone: editUser.phone, username: editUser.username,
-        role: editUser.role === 'SUPER_ADMIN' ? 'ADMIN' : editUser.role,
+        role: editUser.role as FormData['role'],
         companyId: editUser.companyId, subCompanyId: editUser.subCompanyId, status: editUser.status,
       });
     } else {
       reset({ role: 'HR', status: 'ACTIVE', companyId: currentUser?.companyId ?? '' });
     }
-  }, [editUser, reset, currentUser]);
+  }, [open, editUser, reset, currentUser]);
 
   async function onSubmit(data: FormData) {
     try {
@@ -120,7 +122,8 @@ export function UserFormDialog({ open, onClose, editUser }: { open: boolean; onC
           </p>
         )}
         {isSuperAdmin && !isViewerRole && (
-          <Select label="Company" required options={companyOptions} error={errors.companyId?.message} {...register('companyId')} />
+          <Select label="Company" required options={companyOptions} error={errors.companyId?.message}
+            {...register('companyId', { onChange: () => setValue('subCompanyId', '') })} />
         )}
         {selectedRole === 'HR' && (
           <Select label="Sub Company" required options={subOptions} error={errors.subCompanyId?.message} {...register('subCompanyId')} />

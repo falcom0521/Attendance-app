@@ -1,6 +1,9 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
-import { ProtectedRoute } from './ProtectedRoute';
+import { FullPageLoader, HomeRedirect, ProtectedRoute } from './ProtectedRoute';
 import { RoleRoute } from './RoleRoute';
+import { FeatureRoute } from './FeatureRoute';
+import type { RouteObject } from 'react-router-dom';
+import type { FeatureKey, ModuleKey } from '@/config/modules';
 import { SUPER_ADMIN_ROLES } from '@/config/permissions';
 import { NotFoundPage, UnauthorizedPage } from '@/components/common/ErrorPages';
 
@@ -12,35 +15,18 @@ import { HRLayout } from '@/components/layout/HRLayout';
 // Auth
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 
-// Super Admin pages
-import { SuperAdminDashboard } from '@/features/dashboard/pages/SuperAdminDashboard';
-import { CompaniesPage } from '@/features/companies/pages/CompaniesPage';
-import { CompanyDetailPage } from '@/features/companies/pages/CompanyDetailPage';
-import { SubCompanyDetailPage } from '@/features/sub-companies/pages/SubCompanyDetailPage';
-import { SubCompaniesPage } from '@/features/sub-companies/pages/SubCompaniesPage';
-import { DevicesPage } from '@/features/devices/pages/DevicesPage';
-import { DeviceDetailPage } from '@/features/devices/pages/DeviceDetailPage';
-import { ProfilePage } from '@/features/profile/pages/ProfilePage';
-// DISABLED (Requests & Leaves): commented out for now, re-enable later.
-// import { RequestsPage } from '@/features/requests/pages/RequestsPage';
-// import { LeavePage } from '@/features/leaves/pages/LeavePage';
-import { ActivityLogsPage } from '@/features/activity-logs/pages/ActivityLogsPage';
+/**
+ * Pages load on first visit (one chunk each), so the login screen does not download the whole app.
+ * Layouts and the login page stay in the main bundle.
+ */
+function page<M extends Record<string, unknown>>(load: () => Promise<M>, name: keyof M & string) {
+  return async () => ({ Component: (await load())[name] as React.ComponentType });
+}
 
-// Admin pages
-import { AdminDashboard } from '@/features/dashboard/pages/AdminDashboard';
-
-// HR pages
-import { HRDashboard } from '@/features/dashboard/pages/HRDashboard';
-
-// Shared pages
-import { UsersPage } from '@/features/users/pages/UsersPage';
-import { EmployeesPage } from '@/features/employees/pages/EmployeesPage';
-import { EmployeeDetailPage } from '@/features/employees/pages/EmployeeDetailPage';
-import { AttendancePage } from '@/features/attendance/pages/AttendancePage';
-import { AttendanceDetailPage } from '@/features/attendance/pages/AttendanceDetailPage';
-import { ReportsPage } from '@/features/reports/pages/ReportsPage';
-import { MonthlyAttendancePage } from '@/features/attendance/pages/MonthlyAttendancePage';
-import { ConfigurationPage } from '@/features/configuration/pages/ConfigurationPage';
+/** Wraps a route in the company's module / feature check (see config/modules.ts). */
+function gated(guard: { features?: FeatureKey[]; module?: ModuleKey; redirectToFirstAvailable?: boolean }, route: RouteObject): RouteObject {
+  return { element: <FeatureRoute {...guard} />, children: [route] };
+}
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -50,9 +36,18 @@ export const router = createBrowserRouter([
   // Protected routes
   {
     element: <ProtectedRoute />,
+    hydrateFallbackElement: <FullPageLoader />,
     children: [
       // Root redirect
-      { index: true, element: <Navigate to="/login" replace /> },
+      { index: true, element: <HomeRedirect /> },
+
+      // Printable documents (A4, no app chrome)
+      {
+        element: <RoleRoute allowedRoles={['ADMIN']} />,
+        children: [
+          gated({ module: 'accounts' }, { path: '/print/accounts/:kind/:id', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'PrintDocumentPage') }),
+        ],
+      },
 
       // SUPER ADMIN
       {
@@ -63,15 +58,15 @@ export const router = createBrowserRouter([
             element: <SuperAdminLayout />,
             children: [
               { index: true, element: <Navigate to="/super-admin/dashboard" replace /> },
-              { path: 'dashboard', element: <SuperAdminDashboard /> },
-              { path: 'companies', element: <CompaniesPage /> },
-              { path: 'companies/:companyId', element: <CompanyDetailPage /> },
-              { path: 'sub-companies', element: <SubCompaniesPage /> },
-              { path: 'sub-companies/:subCompanyId', element: <SubCompanyDetailPage /> },
-              { path: 'devices', element: <DevicesPage /> },
-              { path: 'devices/:deviceId', element: <DeviceDetailPage /> },
-              { path: 'users', element: <UsersPage /> },
-              { path: 'activity-logs', element: <ActivityLogsPage /> },
+              { path: 'dashboard', lazy: page(() => import('@/features/dashboard/pages/SuperAdminDashboard'), 'SuperAdminDashboard') },
+              { path: 'companies', lazy: page(() => import('@/features/companies/pages/CompaniesPage'), 'CompaniesPage') },
+              { path: 'companies/:companyId', lazy: page(() => import('@/features/companies/pages/CompanyDetailPage'), 'CompanyDetailPage') },
+              { path: 'sub-companies', lazy: page(() => import('@/features/sub-companies/pages/SubCompaniesPage'), 'SubCompaniesPage') },
+              { path: 'sub-companies/:subCompanyId', lazy: page(() => import('@/features/sub-companies/pages/SubCompanyDetailPage'), 'SubCompanyDetailPage') },
+              { path: 'devices', lazy: page(() => import('@/features/devices/pages/DevicesPage'), 'DevicesPage') },
+              { path: 'devices/:deviceId', lazy: page(() => import('@/features/devices/pages/DeviceDetailPage'), 'DeviceDetailPage') },
+              { path: 'users', lazy: page(() => import('@/features/users/pages/UsersPage'), 'UsersPage') },
+              { path: 'activity-logs', lazy: page(() => import('@/features/activity-logs/pages/ActivityLogsPage'), 'ActivityLogsPage') },
             ],
           },
         ],
@@ -86,22 +81,57 @@ export const router = createBrowserRouter([
             element: <AdminLayout />,
             children: [
               { index: true, element: <Navigate to="/admin/dashboard" replace /> },
-              { path: 'dashboard', element: <AdminDashboard /> },
-              { path: 'profile', element: <ProfilePage /> },
-              { path: 'attendance', element: <AttendancePage /> },
-              { path: 'attendance/monthly', element: <MonthlyAttendancePage /> },
-              { path: 'attendance/:employeeId', element: <AttendanceDetailPage /> },
-              // DISABLED (Requests & Leaves): commented out for now, re-enable later.
-              // { path: 'requests', element: <RequestsPage /> },
-              // { path: 'leaves', element: <LeavePage /> },
-              { path: 'employees', element: <EmployeesPage /> },
-              { path: 'employees/:employeeId', element: <EmployeeDetailPage /> },
-              { path: 'devices', element: <DevicesPage /> },
-              { path: 'devices/:deviceId', element: <DeviceDetailPage /> },
-              { path: 'reports', element: <ReportsPage /> },
-              { path: 'users', element: <UsersPage /> },
-              { path: 'configuration', element: <ConfigurationPage /> },
-              { path: 'configuration/:section', element: <ConfigurationPage /> },
+              gated({ module: 'time', redirectToFirstAvailable: true }, { path: 'dashboard', lazy: page(() => import('@/features/dashboard/pages/AdminDashboard'), 'AdminDashboard') }),
+              { path: 'profile', lazy: page(() => import('@/features/profile/pages/ProfilePage'), 'ProfilePage') },
+              gated({ features: ['time.attendance'] }, { path: 'attendance', lazy: page(() => import('@/features/attendance/pages/AttendancePage'), 'AttendancePage') }),
+              gated({ features: ['time.attendance'] }, { path: 'attendance/monthly', lazy: page(() => import('@/features/attendance/pages/MonthlyAttendancePage'), 'MonthlyAttendancePage') }),
+              gated({ features: ['time.attendance'] }, { path: 'attendance/:employeeId', lazy: page(() => import('@/features/attendance/pages/AttendanceDetailPage'), 'AttendanceDetailPage') }),
+              gated({ features: ['time.requests', 'time.leaves'] }, { path: 'requests', lazy: page(() => import('@/features/requests/pages/RequestsPage'), 'RequestsPage') }),
+              gated({ features: ['time.leaves'] }, { path: 'leaves', lazy: page(() => import('@/features/leaves/pages/LeavePage'), 'LeavePage') }),
+              { path: 'employees', lazy: page(() => import('@/features/employees/pages/EmployeesPage'), 'EmployeesPage') },
+              { path: 'employees/:employeeId', lazy: page(() => import('@/features/employees/pages/EmployeeDetailPage'), 'EmployeeDetailPage') },
+              gated({ features: ['time.devices'] }, { path: 'devices', lazy: page(() => import('@/features/devices/pages/DevicesPage'), 'DevicesPage') }),
+              gated({ features: ['time.devices'] }, { path: 'devices/:deviceId', lazy: page(() => import('@/features/devices/pages/DeviceDetailPage'), 'DeviceDetailPage') }),
+              gated({ features: ['time.reports'] }, { path: 'reports', lazy: page(() => import('@/features/reports/pages/ReportsPage'), 'ReportsPage') }),
+              // Accounts package (module 'accounts'); each area also needs its own feature.
+              gated({ module: 'accounts' }, { path: 'accounts', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'AccountsIndex') }),
+              gated({ features: ['accounts.sales'] }, {
+                path: 'accounts/sales',
+                children: [
+                  { index: true, lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'SalesPage') },
+                  { path: ':tab', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'SalesPage') },
+                  { path: 'invoices/new', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'InvoiceFormPage') },
+                  { path: 'invoices/:id', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'InvoiceViewPage') },
+                  { path: 'invoices/:id/edit', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'InvoiceFormPage') },
+                  { path: 'quotations/new', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'QuotationFormPage') },
+                  { path: 'quotations/:id', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'QuotationViewPage') },
+                  { path: 'quotations/:id/edit', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'QuotationFormPage') },
+                  { path: 'credit-notes/new', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'CreditNoteFormPage') },
+                  { path: 'credit-notes/:id', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'CreditNoteViewPage') },
+                  { path: 'receipts/new', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'ReceiptFormPage') },
+                  { path: 'receipts/:id', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'ReceiptViewPage') },
+                  { path: 'delivery-notes/new', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'DeliveryNoteFormPage') },
+                  { path: 'delivery-notes/:id', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'DeliveryNoteViewPage') },
+                  { path: 'customers/:id', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'CustomerStatementPage') },
+                ],
+              }),
+              gated({ features: ['accounts.inventory'] }, {
+                path: 'accounts/inventory',
+                children: [
+                  { index: true, lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'InventoryPage') },
+                  { path: 'items/:id', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'ItemLedgerPage') },
+                ],
+              }),
+              gated({ features: ['accounts.accounting'] }, {
+                path: 'accounts/accounting',
+                children: [
+                  { index: true, lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'AccountingPage') },
+                  { path: ':tab', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'AccountingPage') },
+                ],
+              }),
+              { path: 'users', lazy: page(() => import('@/features/users/pages/UsersPage'), 'UsersPage') },
+              { path: 'configuration', lazy: page(() => import('@/features/configuration/pages/ConfigurationPage'), 'ConfigurationPage') },
+              { path: 'configuration/:section', lazy: page(() => import('@/features/configuration/pages/ConfigurationPage'), 'ConfigurationPage') },
             ],
           },
         ],
@@ -116,20 +146,18 @@ export const router = createBrowserRouter([
             element: <HRLayout />,
             children: [
               { index: true, element: <Navigate to="/hr/dashboard" replace /> },
-              { path: 'dashboard', element: <HRDashboard /> },
-              { path: 'profile', element: <ProfilePage /> },
-              { path: 'attendance', element: <AttendancePage /> },
-              { path: 'attendance/monthly', element: <MonthlyAttendancePage /> },
-              { path: 'attendance/:employeeId', element: <AttendanceDetailPage /> },
-              // DISABLED (Requests & Leaves): commented out for now, re-enable later.
-              // { path: 'requests', element: <RequestsPage /> },
-              // { path: 'leaves', element: <LeavePage /> },
-              { path: 'employees', element: <EmployeesPage /> },
-              { path: 'employees/:employeeId', element: <EmployeeDetailPage /> },
-              { path: 'reports', element: <ReportsPage /> },
-              { path: 'users', element: <UsersPage /> },
-              { path: 'configuration', element: <ConfigurationPage /> },
-              { path: 'configuration/:section', element: <ConfigurationPage /> },
+              gated({ module: 'time', redirectToFirstAvailable: true }, { path: 'dashboard', lazy: page(() => import('@/features/dashboard/pages/HRDashboard'), 'HRDashboard') }),
+              { path: 'profile', lazy: page(() => import('@/features/profile/pages/ProfilePage'), 'ProfilePage') },
+              gated({ features: ['time.attendance'] }, { path: 'attendance', lazy: page(() => import('@/features/attendance/pages/AttendancePage'), 'AttendancePage') }),
+              gated({ features: ['time.attendance'] }, { path: 'attendance/monthly', lazy: page(() => import('@/features/attendance/pages/MonthlyAttendancePage'), 'MonthlyAttendancePage') }),
+              gated({ features: ['time.attendance'] }, { path: 'attendance/:employeeId', lazy: page(() => import('@/features/attendance/pages/AttendanceDetailPage'), 'AttendanceDetailPage') }),
+              gated({ features: ['time.requests', 'time.leaves'] }, { path: 'requests', lazy: page(() => import('@/features/requests/pages/RequestsPage'), 'RequestsPage') }),
+              gated({ features: ['time.leaves'] }, { path: 'leaves', lazy: page(() => import('@/features/leaves/pages/LeavePage'), 'LeavePage') }),
+              { path: 'employees', lazy: page(() => import('@/features/employees/pages/EmployeesPage'), 'EmployeesPage') },
+              { path: 'employees/:employeeId', lazy: page(() => import('@/features/employees/pages/EmployeeDetailPage'), 'EmployeeDetailPage') },
+              gated({ features: ['time.reports'] }, { path: 'reports', lazy: page(() => import('@/features/reports/pages/ReportsPage'), 'ReportsPage') }),
+              { path: 'configuration', lazy: page(() => import('@/features/configuration/pages/ConfigurationPage'), 'ConfigurationPage') },
+              { path: 'configuration/:section', lazy: page(() => import('@/features/configuration/pages/ConfigurationPage'), 'ConfigurationPage') },
             ],
           },
         ],

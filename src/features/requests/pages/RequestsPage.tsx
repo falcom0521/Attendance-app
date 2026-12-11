@@ -15,6 +15,7 @@ import { RequestsTable } from '../components/RequestsTable';
 import { RequestFormDialog } from '../components/RequestFormDialog';
 import { RequestReviewDialog } from '../components/RequestReviewDialog';
 import { REQUEST_TYPE_LABEL } from '../utils';
+import { useFeatureAccess } from '@/features/modules/hooks/useModules';
 
 const TYPE_OPTIONS = [
   { label: 'All Types', value: '' },
@@ -22,6 +23,10 @@ const TYPE_OPTIONS = [
 ];
 
 export function RequestsPage() {
+  const access = useFeatureAccess();
+  const typeOptions = TYPE_OPTIONS.filter(
+    (o) => !o.value || access.isFeatureEnabled(o.value === 'LEAVE' ? 'time.leaves' : 'time.requests')
+  );
   const { user } = useAuthStore();
   const scope = useSubCompanyScope();
   const [tab, setTab] = useState('PENDING');
@@ -94,7 +99,7 @@ export function RequestsPage() {
         <Tabs tabs={tabs} activeTab={tab} onChange={(t) => { setTab(t); setPage(1); }} className="mb-3" />
         <div className="flex flex-wrap gap-3 mb-3">
           <div className="w-44">
-            <Select options={TYPE_OPTIONS} value={type} onChange={(e) => { setType(e.target.value); setPage(1); }} />
+            <Select options={typeOptions} value={type} onChange={(e) => { setType(e.target.value); setPage(1); }} />
           </div>
           <div className="w-64">
             <Input placeholder="Search employee…" maxLength={100} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />

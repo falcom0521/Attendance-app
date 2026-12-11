@@ -87,7 +87,8 @@ export function EmployeeFormDialog({ open, onClose, employee }: { open: boolean;
 
   async function onSubmit(data: FormData) {
     try {
-      const payload = { ...data, weeklyOff: ['SATURDAY', 'SUNDAY'] };
+      // Weekly off is not edited here: the service keeps the current one or derives it from the sub company.
+      const payload = { ...data };
       if (isEdit && employee) {
         await update.mutateAsync({ id: employee.id, payload });
         toast.success('Employee updated', `${data.firstName} ${data.lastName}`);

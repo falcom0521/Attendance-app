@@ -15,6 +15,8 @@ import { DepartmentsPage } from './DepartmentsPage';
 import { BranchProfileCard } from '../components/BranchProfileCard';
 import { BrandingCard } from '../components/BrandingCard';
 import { AttendanceSettingsCard } from '../components/AttendanceSettingsCard';
+import { useFeatureAccess } from '@/features/modules/hooks/useModules';
+import { FeatureDisabled } from '@/features/modules/components/FeatureDisabled';
 
 export function ConfigurationPage() {
   const { section } = useParams<{ section?: string }>();
@@ -25,13 +27,18 @@ export function ConfigurationPage() {
   const basePath = role === 'ADMIN' ? '/admin/configuration' : '/hr/configuration';
   const activeTab = section ?? 'company';
 
-  const TABS = [
+  // Shifts, holidays and attendance rules belong to Time Management.
+  const timeOn = useFeatureAccess().isModuleEnabled('time');
+  const TIME_SECTIONS = ['shifts', 'holidays', 'attendance-settings'];
+
+  const ALL_TABS = [
     { id: 'company',             label: 'Company',             icon: <Building2 className="h-4 w-4" /> },
     { id: 'departments',         label: 'Departments',         icon: <Layers className="h-4 w-4" /> },
     { id: 'shifts',              label: 'Shifts',              icon: <Timer className="h-4 w-4" /> },
     { id: 'holidays',            label: 'Holidays',            icon: <CalendarDays className="h-4 w-4" /> },
     { id: 'attendance-settings', label: 'Attendance Settings', icon: <SlidersHorizontal className="h-4 w-4" /> },
   ];
+  const TABS = ALL_TABS.filter((t) => timeOn || !TIME_SECTIONS.includes(t.id));
 
   function handleTabChange(tab: string) {
     navigate(`${basePath}/${tab}`, { replace: true });
@@ -61,14 +68,16 @@ export function ConfigurationPage() {
       {/* ── Departments ─────────────────────────────────────────── */}
       {activeTab === 'departments' && <DepartmentsPage />}
 
+      {!timeOn && TIME_SECTIONS.includes(activeTab) && <FeatureDisabled name="Time Management" />}
+
       {/* ── Shifts ──────────────────────────────────────────────── */}
-      {activeTab === 'shifts' && <ShiftsPage />}
+      {timeOn && activeTab === 'shifts' && <ShiftsPage />}
 
       {/* ── Holidays ────────────────────────────────────────────── */}
-      {activeTab === 'holidays' && <HolidaysPage />}
+      {timeOn && activeTab === 'holidays' && <HolidaysPage />}
 
       {/* ── Attendance Settings ──────────────────────────────────── */}
-      {activeTab === 'attendance-settings' && <AttendanceSettingsCard />}
+      {timeOn && activeTab === 'attendance-settings' && <AttendanceSettingsCard />}
     </div>
   );
 }

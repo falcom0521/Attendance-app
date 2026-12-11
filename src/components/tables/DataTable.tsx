@@ -182,32 +182,23 @@ export function DataTable<T>({
                   <TableSkeleton rows={5} columns={columns.length} />
                 </td>
               </tr>
-            ) : error ? (
-              <tr>
-                <td colSpan={columns.length}>
-                  <ErrorState message={error} onRetry={onRetry} />
-                </td>
-              </tr>
-            ) : sortedData.length === 0 ? (
-              <tr>
-                <td colSpan={columns.length}>
-                  {emptyState ? (
-                    <EmptyState {...emptyState} />
-                  ) : (
-                    <EmptyState title="No data found" description="There are no records to display." />
-                  )}
-                </td>
-              </tr>
-            ) : (
-              sortedData.map((row) => (
+            ) : error || sortedData.length === 0 ? null : (
+              sortedData.map((row, i) => (
                 <tr
                   key={keyExtractor(row)}
+                  // Rows fade in one after another (capped so long pages do not lag).
+                  style={{ animationDelay: `${Math.min(i, 12) * 25}ms` }}
                   className={cn(
                     'table-tr',
-                    onRowClick && 'cursor-pointer',
+                    onRowClick && 'cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500',
                     rowClassName?.(row)
                   )}
                   onClick={() => onRowClick?.(row)}
+                  // Clickable rows are reachable with Tab and open with Enter, like a link.
+                  tabIndex={onRowClick ? 0 : undefined}
+                  onKeyDown={onRowClick ? (e) => {
+                    if (e.key === 'Enter' && e.target === e.currentTarget) onRowClick(row);
+                  } : undefined}
                 >
                   {columns.map((col) => (
                     <td
@@ -227,6 +218,14 @@ export function DataTable<T>({
           </tbody>
         </table>
       </div>
+
+      {/* Outside the scrolling table, so the message stays centred on narrow screens. */}
+      {!loading && error && <ErrorState message={error} onRetry={onRetry} />}
+      {!loading && !error && sortedData.length === 0 && (
+        emptyState
+          ? <EmptyState {...emptyState} />
+          : <EmptyState title="No data found" description="There are no records to display." />
+      )}
 
       {pagination && !loading && !error && (
         <Pagination {...pagination} />

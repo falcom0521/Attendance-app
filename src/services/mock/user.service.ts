@@ -1,11 +1,11 @@
 import type { AppUser, CreateUserPayload } from '@/types/user';
 import type { PaginatedResponse, PaginationParams, FilterParams } from '@/types/common';
 import { mockUsers } from '@/mocks/data/users';
-import { mockSubCompanies } from '@/mocks/data/subCompanies';
-import { sleep } from '@/lib/utils';
+import { nextId, sleep } from '@/lib/utils';
 import { assertWritable } from './writeGuard';
-import { getActivityActorRole, logActivity } from './activityLog.service';
+import { getActivityActor, getActivityActorRole, logActivity } from './activityLog.service';
 import { sortRecords } from '@/lib/sort';
+import { getCompaniesSnapshot, getSubCompaniesSnapshot } from './company.service';
 
 // eslint-disable-next-line prefer-const
 let users: AppUser[] = [...mockUsers];
@@ -31,11 +31,41 @@ function assertCanAssignRole(role?: string): void {
   }
 }
 
+/**
+ * Who may edit or (de)activate whom. Nobody changes their own account here (that is the Profile page),
+ * Super Admin accounts are never managed from this screen, and Admin manages only HR users of their company.
+ */
+export function canManageUser(actor: { id: string; role: string; companyId?: string } | null, target: AppUser): boolean {
+  if (!actor || actor.id === target.id || target.role === 'SUPER_ADMIN') return false;
+  if (actor.role === 'SUPER_ADMIN') return true;
+  return actor.role === 'ADMIN' && target.role === 'HR' && target.companyId === actor.companyId;
+}
+
+function assertCanManage(target: AppUser): void {
+  if (!canManageUser(getActivityActor(), target)) throw new Error('You cannot change this user');
+}
+
+/** Admin may only create HR users, and only inside their own company. */
+function assertCanCreate(payload: Partial<CreateUserPayload>): void {
+  const actor = getActivityActor();
+  if (actor?.role === 'ADMIN' && (payload.role !== 'HR' || payload.companyId !== actor.companyId)) {
+    throw new Error('Admins can only create HR users for their own company');
+  }
+}
+
 function assertUnique(payload: { email?: string; username?: string }, exceptId?: string): void {
   const clash = (key: 'email' | 'username', value?: string) =>
     !!value && users.some((u) => u.id !== exceptId && u[key].toLowerCase() === value.toLowerCase());
   if (clash('email', payload.email)) throw new Error('A user with this email already exists');
   if (clash('username', payload.username)) throw new Error('A user with this username already exists');
+}
+
+/** Company and sub-company display names, read from the live data so new or renamed ones are right. */
+function orgNames(companyId?: string, subCompanyId?: string): Pick<AppUser, 'companyName' | 'subCompanyName'> {
+  return {
+    companyName: companyId ? getCompaniesSnapshot().find((c) => c.id === companyId)?.name : undefined,
+    subCompanyName: subCompanyId ? getSubCompaniesSnapshot().find((sc) => sc.id === subCompanyId)?.name : undefined,
+  };
 }
 
 export const userService = {
@@ -76,22 +106,19 @@ export const userService = {
     assertWritable();
     await sleep(600);
     assertCanAssignRole(payload.role);
+    assertCanCreate(payload);
     assertUnique(payload);
 
     // A read-only Super Admin is platform-level: never tied to a company or sub company.
     const isViewer = payload.role === VIEWER;
     const { password, ...rest } = payload;
-    const subCompany = !isViewer && payload.subCompanyId
-      ? mockSubCompanies.find((sc) => sc.id === payload.subCompanyId)
-      : undefined;
     const newUser: AppUser = {
       ...rest,
       companyId: isViewer ? undefined : payload.companyId,
       subCompanyId: isViewer ? undefined : payload.subCompanyId,
-      id: `user-${String(users.length + 1).padStart(3, '0')}`,
+      id: nextId('user', users),
       fullName: `${payload.firstName} ${payload.lastName}`,
-      subCompanyName: subCompany?.name,
-      companyName: subCompany?.companyName,
+      ...(isViewer ? {} : orgNames(payload.companyId, payload.subCompanyId)),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -106,15 +133,20 @@ export const userService = {
     await sleep(500);
     const idx = users.findIndex((u) => u.id === id);
     if (idx === -1) throw new Error('User not found');
+    assertCanManage(users[idx]);
     if (payload.role && payload.role !== users[idx].role) assertCanAssignRole(payload.role);
+    if (getActivityActorRole() === 'ADMIN') assertCanCreate({ role: payload.role ?? users[idx].role, companyId: payload.companyId ?? users[idx].companyId });
     assertUnique(payload, id);
 
     // A password is never part of the stored user record.
     const changes: Partial<CreateUserPayload> = { ...payload };
     delete changes.password;
+    const companyId = 'companyId' in changes ? changes.companyId : users[idx].companyId;
+    const subCompanyId = 'subCompanyId' in changes ? changes.subCompanyId : users[idx].subCompanyId;
     users[idx] = {
       ...users[idx],
       ...changes,
+      ...orgNames(companyId, subCompanyId),
       fullName: payload.firstName && payload.lastName
         ? `${payload.firstName} ${payload.lastName}`
         : users[idx].fullName,
@@ -129,6 +161,7 @@ export const userService = {
     await sleep(300);
     const idx = users.findIndex((u) => u.id === id);
     if (idx === -1) throw new Error('User not found');
+    assertCanManage(users[idx]);
     users[idx].status = users[idx].status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
     users[idx].updatedAt = new Date().toISOString();
     logActivity({ action: users[idx].status === 'ACTIVE' ? 'ACTIVATED' : 'DEACTIVATED', module: 'Users', target: users[idx].fullName, targetId: id, companyId: users[idx].companyId });

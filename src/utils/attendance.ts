@@ -2,7 +2,7 @@ import type { AttendanceRecord, AttendanceStatus, PunchRecord } from '@/types/at
 import type { Shift } from '@/types/shift';
 import type { Holiday } from '@/types/holiday';
 import { parseISO, differenceInMinutes, format } from 'date-fns';
-import { buildDateTime, parseTimeToMinutes } from './date';
+import { buildDateTime } from './date';
 
 export interface AttendanceCalculationInput {
   date: string;
@@ -81,8 +81,7 @@ export function calculateAttendance(input: AttendanceCalculationInput): Attendan
   }
 
   // Calculate shift times
-  const shiftDate = shift.isOvernight && parseTimeToMinutes(shift.endTime) < parseTimeToMinutes(shift.startTime) ? date : date;
-  const shiftStartISO = buildDateTime(shiftDate, shift.startTime);
+  const shiftStartISO = buildDateTime(date, shift.startTime);
   const shiftEndDate = shift.isOvernight ? addOneDayToDate(date) : date;
   const shiftEndISO = buildDateTime(shiftEndDate, shift.endTime);
 

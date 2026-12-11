@@ -70,7 +70,7 @@ export function ShiftsPage() {
     try {
       await deleteShift.mutateAsync(deleteTarget.id);
       toast.success('Shift deleted', deleteTarget.name);
-    } catch { toast.error('Failed to delete'); }
+    } catch (err) { toast.error('Failed to delete', err instanceof Error ? err.message : ''); }
     finally { setDeleteTarget(null); }
   }
 
@@ -79,7 +79,7 @@ export function ShiftsPage() {
     try {
       await toggleStatus.mutateAsync(toggleTarget.id);
       toast.success(`Shift ${toggleTarget.status === 'ACTIVE' ? 'deactivated' : 'activated'}`, toggleTarget.name);
-    } catch { toast.error('Failed'); }
+    } catch (err) { toast.error('Failed', err instanceof Error ? err.message : ''); }
     finally { setToggleTarget(null); }
   }
 

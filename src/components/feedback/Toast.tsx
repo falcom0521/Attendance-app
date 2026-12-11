@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo, useRef } from 'react';
 import { CheckCircle, XCircle, AlertTriangle, Info, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ToastContext, type ToastType, type ToastItem } from './ToastContext';
@@ -19,6 +19,7 @@ const borderMap: Record<ToastType, string> = {
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const nextId = useRef(0);
 
   const removeToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -26,25 +27,29 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   const addToast = useCallback(
     (type: ToastType, title: string, message?: string) => {
-      const id = `toast-${Date.now()}`;
+      const id = `toast-${++nextId.current}`;
       setToasts((prev) => [...prev, { id, type, title, message }]);
       setTimeout(() => removeToast(id), 4000);
     },
     [removeToast]
   );
 
-  const toast = {
-    success: (title: string, message?: string) => addToast('success', title, message),
-    error: (title: string, message?: string) => addToast('error', title, message),
-    warning: (title: string, message?: string) => addToast('warning', title, message),
-    info: (title: string, message?: string) => addToast('info', title, message),
-  };
+  const value = useMemo(
+    () => ({
+      toast: {
+        success: (title: string, message?: string) => addToast('success', title, message),
+        error: (title: string, message?: string) => addToast('error', title, message),
+        warning: (title: string, message?: string) => addToast('warning', title, message),
+        info: (title: string, message?: string) => addToast('info', title, message),
+      },
+    }),
+    [addToast]
+  );
 
   return (
-    <ToastContext.Provider value={{ toast }}>
+    <ToastContext.Provider value={value}>
       {children}
       <div
-        aria-live="polite"
         aria-label="Notifications"
         className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none"
       >
@@ -56,7 +61,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               'flex items-start gap-3 animate-slide-up',
               borderMap[t.type]
             )}
-            role="alert"
+            role={t.type === 'error' ? 'alert' : 'status'}
           >
             <div className="flex-shrink-0 mt-0.5">{iconMap[t.type]}</div>
             <div className="flex-1 min-w-0">

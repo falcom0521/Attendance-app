@@ -2,6 +2,8 @@ import type { Department, CreateDepartmentPayload } from '@/types/department';
 import { mockDepartments } from '@/mocks/data/departments';
 import { sleep } from '@/lib/utils';
 import { logActivity } from './activityLog.service';
+import { assertWritable } from './writeGuard';
+import { getEmployeesSnapshot } from './employee.service';
 
 // eslint-disable-next-line prefer-const
 let departments: Department[] = [...mockDepartments];
@@ -21,6 +23,7 @@ export const departmentService = {
   },
 
   async createDepartment(payload: CreateDepartmentPayload): Promise<Department> {
+    assertWritable();
     await sleep(500);
     // Prevent duplicate names within the same company
     const exists = departments.some(
@@ -45,6 +48,7 @@ export const departmentService = {
     id: string,
     payload: Partial<CreateDepartmentPayload>
   ): Promise<Department> {
+    assertWritable();
     await sleep(400);
     const idx = departments.findIndex((d) => d.id === id);
     if (idx === -1) throw new Error('Department not found');
@@ -61,16 +65,23 @@ export const departmentService = {
         throw new Error(`A department named "${payload.name}" already exists.`);
     }
 
+    const oldName = departments[idx].name;
     departments[idx] = {
       ...departments[idx],
       ...payload,
       updatedAt: new Date().toISOString(),
     };
+    // Employees store the department by name, so a rename carries them along.
+    const { companyId, name } = departments[idx];
+    if (name !== oldName) {
+      for (const e of getEmployeesSnapshot()) if (e.companyId === companyId && e.department === oldName) e.department = name;
+    }
     logActivity({ action: 'UPDATED', module: 'Configuration', target: `Department: ${departments[idx].name}`, targetId: id, companyId: departments[idx].companyId });
     return departments[idx];
   },
 
   async deleteDepartment(id: string): Promise<void> {
+    assertWritable();
     await sleep(300);
     const idx = departments.findIndex((d) => d.id === id);
     if (idx === -1) throw new Error('Department not found');
@@ -79,6 +90,7 @@ export const departmentService = {
   },
 
   async toggleDepartmentStatus(id: string): Promise<Department> {
+    assertWritable();
     await sleep(300);
     const idx = departments.findIndex((d) => d.id === id);
     if (idx === -1) throw new Error('Department not found');

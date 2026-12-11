@@ -1,29 +1,29 @@
 import { useState } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Clock, LogIn, LogOut, AlertTriangle, CheckCircle, Timer, Pencil, Plus, Trash2, CalendarCheck, CalendarX } from 'lucide-react';
-// FileWarning, PenLine  — used by the disabled request buttons below
+import { ArrowLeft, Clock, LogIn, LogOut, AlertTriangle, CheckCircle, Timer, Pencil, Plus, Trash2, CalendarCheck, CalendarX, FileWarning, PenLine } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { StatusBadge, Badge } from '@/components/ui/Badge';
 import { Avatar } from '@/components/ui/Avatar';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { ErrorState } from '@/components/feedback/ErrorState';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/feedback/ToastContext';
 import { useAttendanceRecord, useDeleteManualAttendance, useRemoveLeaveMark } from '../hooks/useAttendance';
 import { ManualAttendanceDialog } from '../components/ManualAttendanceDialog';
 import { MarkLeaveDialog } from '../components/MarkLeaveDialog';
-// DISABLED (Requests & Leaves): commented out for now, re-enable later.
-// import { useRequests } from '@/features/requests/hooks/useRequests';
-// import { RequestFormDialog } from '@/features/requests/components/RequestFormDialog';
-// import { RequestReviewDialog } from '@/features/requests/components/RequestReviewDialog';
+import { useRequests } from '@/features/requests/hooks/useRequests';
+import { RequestFormDialog } from '@/features/requests/components/RequestFormDialog';
+import { RequestReviewDialog } from '@/features/requests/components/RequestReviewDialog';
 import { REQUEST_TYPE_LABEL, LEAVE_TYPE_LABEL } from '@/features/requests/utils';
 import { hasPermission } from '@/utils/permissions';
-// import type { AttendanceRequest } from '@/types/request';
+import type { AttendanceRequest } from '@/types/request';
 import type { LeaveType } from '@/types/request';
 import { useEmployee } from '@/features/employees/hooks/useEmployees';
 import { useAuthStore } from '@/store/authStore';
 import { formatDate, formatDateTime, formatTime, minutesToDisplay, todayISO } from '@/utils/date';
 import { cn } from '@/lib/utils';
+import { useFeatureAccess } from '@/features/modules/hooks/useModules';
 
 export function AttendanceDetailPage() {
   const { employeeId } = useParams<{ employeeId: string }>();
@@ -32,26 +32,29 @@ export function AttendanceDetailPage() {
   const { user } = useAuthStore();
   const date = searchParams.get('date') ?? todayISO();
 
-  const { data: employee, isLoading: loadEmp } = useEmployee(employeeId ?? '');
+  const { data: employee, isLoading: loadEmp, error: empError, refetch } = useEmployee(employeeId ?? '');
   const { data: record, isLoading: loadAtt } = useAttendanceRecord(employeeId ?? '', date);
-  // const { data: dayRequests = [] } = useRequests({ employeeId: employeeId ?? '', date });
+  const access = useFeatureAccess();
+  const correctionsOn = access.isFeatureEnabled('time.requests');
+  const leavesOn = access.isFeatureEnabled('time.leaves');
+  const { data: dayRequests = [] } = useRequests({ employeeId: employeeId ?? '', date }, correctionsOn || leavesOn);
   const toast = useToast();
   const deleteManual = useDeleteManualAttendance();
   const removeLeaveMark = useRemoveLeaveMark();
   const [manualOpen, setManualOpen] = useState(false);
-  // const [requestType, setRequestType] = useState<'MISSING_PUNCH' | 'REGULARIZATION' | null>(null);
+  const [requestType, setRequestType] = useState<'MISSING_PUNCH' | 'REGULARIZATION' | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [markLeaveOpen, setMarkLeaveOpen] = useState(false);
   const [confirmUndoLeave, setConfirmUndoLeave] = useState(false);
-  // const [selectedRequest, setSelectedRequest] = useState<AttendanceRequest | null>(null);
+  const [selectedRequest, setSelectedRequest] = useState<AttendanceRequest | null>(null);
 
   const basePath = user?.role === 'ADMIN' ? '/admin' : '/hr';
   const isLoading = loadEmp || loadAtt;
   const canManage = !!user && hasPermission(user.role, 'attendance:manage') && date <= todayISO();
-  // const canRequest = !!user && hasPermission(user.role, 'requests:create') && date <= todayISO();
-  // const needsFix = record && ['INCOMPLETE', 'ABSENT', 'LATE', 'EARLY_OUT'].includes(record.status);
-  const canMarkLeave = canManage && record?.status === 'ABSENT';
-  const canUndoLeave = canManage && record?.status === 'ON_LEAVE' && record?.leaveSource === 'DIRECT';
+  const canRequest = !!user && hasPermission(user.role, 'requests:create') && date <= todayISO() && correctionsOn;
+  const needsFix = record && ['INCOMPLETE', 'ABSENT', 'LATE', 'EARLY_OUT'].includes(record.status);
+  const canMarkLeave = canManage && leavesOn && record?.status === 'ABSENT';
+  const canUndoLeave = canManage && leavesOn && record?.status === 'ON_LEAVE' && record?.leaveSource === 'DIRECT';
 
   async function handleDeleteManual() {
     try {
@@ -83,10 +86,17 @@ export function AttendanceDetailPage() {
     </div>
   );
 
+  // Unknown id, or an employee outside the user's company / sub company.
+  if (empError || !employee) return (
+    <div className="page-container">
+      <ErrorState title="Employee not found" onRetry={refetch} />
+    </div>
+  );
+
   return (
     <div className="page-container">
       <div className="flex items-center gap-3 mb-6">
-        <Button variant="ghost" size="sm" onClick={() => navigate(`${basePath}/attendance`)} leftIcon={<ArrowLeft className="h-4 w-4" />}>
+        <Button variant="ghost" size="sm" onClick={() => navigate(`${basePath}/attendance?date=${date}`)} leftIcon={<ArrowLeft className="h-4 w-4" />}>
           Back
         </Button>
         <div className="h-4 w-px bg-surface-200" />
@@ -98,7 +108,6 @@ export function AttendanceDetailPage() {
           <span>{formatDate(date)}</span>
         </nav>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          {/* DISABLED (Requests & Leaves): re-enable later.
           {canRequest && needsFix && (
             record?.status === 'INCOMPLETE' ? (
               <Button variant="outline" size="sm" leftIcon={<FileWarning className="h-4 w-4" />} onClick={() => setRequestType('MISSING_PUNCH')}>
@@ -110,7 +119,6 @@ export function AttendanceDetailPage() {
               </Button>
             )
           )}
-          */}
           {canMarkLeave && (
             <Button variant="outline" size="sm" leftIcon={<CalendarCheck className="h-4 w-4" />} onClick={() => setMarkLeaveOpen(true)}>
               Mark as Leave
@@ -293,7 +301,6 @@ export function AttendanceDetailPage() {
         </Card>
       )}
 
-      {/* DISABLED (Requests & Leaves): re-enable later.
       {dayRequests.length > 0 && (
         <Card className="mt-4">
           <CardHeader title="Requests for this day" subtitle="Corrections and leave covering this date" />
@@ -310,7 +317,6 @@ export function AttendanceDetailPage() {
           </CardBody>
         </Card>
       )}
-      */}
 
       {canManage && (
         <ManualAttendanceDialog
@@ -320,7 +326,6 @@ export function AttendanceDetailPage() {
           editing={!!record?.isManual}
         />
       )}
-      {/* DISABLED (Requests & Leaves): re-enable later.
       {canRequest && (
         <RequestFormDialog
           open={!!requestType}
@@ -330,7 +335,6 @@ export function AttendanceDetailPage() {
         />
       )}
       <RequestReviewDialog request={selectedRequest} onClose={() => setSelectedRequest(null)} />
-      */}
       <ConfirmDialog
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
